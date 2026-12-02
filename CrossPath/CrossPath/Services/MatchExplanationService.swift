@@ -28,6 +28,11 @@ nonisolated struct MatchExplanationService: Sendable {
 
         var explanations: [MatchExplanation] = []
 
+        appendGoalExplanations(
+            result,
+            to: &explanations
+        )
+
         appendSharedInterests(
             result,
             to: &explanations
@@ -53,7 +58,10 @@ nonisolated struct MatchExplanationService: Sendable {
             explanations.append(
                 MatchExplanation(
                     type: .general,
-                    message: "Discover more about this person's interests and connection goals.",
+                    message: """
+                        Discover more about this person's \
+                        interests and connection goals.
+                        """,
                     strength: 0
                 )
             )
@@ -232,17 +240,25 @@ nonisolated struct MatchExplanationService: Sendable {
         for result: HybridMatchResult
     ) -> String? {
 
+        if let starter = goalConversationStarter(
+            result.goalResult
+        ) {
+            
+            return starter
+        }
+        
         if result.hasOpportunity {
-
+            
             return opportunityConversationStarter(
                 result.complementaryResult
             )
         }
-
+        
         if let interest = result.sharedInterests.first {
-
+            
             return "What got you interested in \(interest)?"
         }
+
 
         if result.sharedIntents.contains(.startup) {
 
@@ -339,5 +355,248 @@ nonisolated struct MatchExplanationService: Sendable {
         }
 
         return "What kind of projects would you be interested in collaborating on?"
+    }
+    
+    
+    // MARK: - Goal Explanations
+
+    private func appendGoalExplanations(
+        _ result: HybridMatchResult,
+        to explanations: inout [MatchExplanation]
+    ) {
+
+        let goalResult = result.goalResult
+
+        guard goalResult.hasAlignment else {
+
+            return
+        }
+
+        // MARK: Mutual Alignment
+
+        if goalResult.hasMutualAlignment {
+
+            explanations.append(
+                MatchExplanation(
+                    type: .mutualGoalAlignment,
+                    message: """
+                        Your networking preferences suggest \
+                        that you may both benefit from connecting.
+                        """,
+                    strength: goalResult.overallScore
+                )
+            )
+        }
+
+        // MARK: Outgoing Alignment
+
+        if let match =
+            goalResult.strongestOutgoingMatch {
+
+            let message: String
+
+            if match.isDirectMatch {
+
+                message = """
+                    They selected \(match.offering.title) \
+                    as an offering, which aligns with \
+                    your goal: \(match.goal.title).
+                    """
+
+            } else {
+
+                message = """
+                    Their offering of \(match.offering.title) \
+                    may help with your goal: \(match.goal.title).
+                    """
+            }
+
+            explanations.append(
+                MatchExplanation(
+                    type: .outgoingGoalAlignment,
+                    message: message,
+                    strength: match.strength
+                )
+            )
+        }
+
+        // MARK: Incoming Alignment
+
+        if let match =
+            goalResult.strongestIncomingMatch {
+
+            let message: String
+
+            if match.isDirectMatch {
+
+                message = """
+                    Your offering of \(match.offering.title) \
+                    aligns with their goal: \(match.goal.title).
+                    """
+
+            } else {
+
+                message = """
+                    Your offering of \(match.offering.title) \
+                    may help with their goal: \(match.goal.title).
+                    """
+            }
+
+            explanations.append(
+                MatchExplanation(
+                    type: .incomingGoalAlignment,
+                    message: message,
+                    strength: match.strength
+                )
+            )
+        }
+    }
+    
+    // MARK: - Goal Conversation Starter
+
+    private func goalConversationStarter(
+        _ result: GoalMatchResult
+    ) -> String? {
+
+        guard result.hasAlignment else {
+
+            return nil
+        }
+
+        if result.hasMutualAlignment {
+
+            return """
+                It looks like our networking goals \
+                complement each other. Would you be \
+                interested in exploring how we could collaborate?
+                """
+        }
+
+        if let match = result.strongestOutgoingMatch {
+
+            return outgoingGoalConversationStarter(
+                for: match.goal
+            )
+        }
+
+        if let match = result.strongestIncomingMatch {
+
+            return """
+                I noticed you're interested in \
+                \(match.goal.title). Would you like \
+                to discuss how I might be able to help?
+                """
+        }
+
+        return nil
+    }
+
+    private func outgoingGoalConversationStarter(
+        for goal: NetworkingGoal
+    ) -> String {
+
+        switch goal {
+
+        case .jobOpportunity:
+
+            return """
+                I'd love to hear more about the \
+                career opportunities you're involved with.
+                """
+
+        case .hiringTalent:
+
+            return """
+                Would you be interested in discussing \
+                your professional experience and career goals?
+                """
+
+        case .cofounder,
+             .technicalCofounder:
+
+            return """
+                I'm exploring a startup idea. Would you \
+                be interested in discussing potential collaboration?
+                """
+
+        case .investor:
+
+            return """
+                What types of businesses or startup \
+                ideas are you interested in exploring?
+                """
+
+        case .startupOpportunity:
+
+            return """
+                Are you currently working on any \
+                interesting startup projects?
+                """
+
+        case .mentor:
+
+            return """
+                I'd love to learn more about your \
+                experience and get your perspective.
+                """
+
+        case .researchCollaborator:
+
+            return """
+                What research topics are you \
+                currently interested in exploring?
+                """
+
+        case .businessPartner:
+
+            return """
+                What kinds of business opportunities \
+                are you interested in exploring?
+                """
+
+        case .studyPartner:
+
+            return """
+                What are you currently studying \
+                or interested in learning?
+                """
+
+        case .technicalExpertise,
+             .designExpertise,
+             .marketingExpertise:
+
+            return """
+                I'd love to learn more about your \
+                expertise and explore ways to collaborate.
+                """
+
+        case .travelCompanion:
+
+            return """
+                What destinations are you interested \
+                in visiting next?
+                """
+
+        case .sportsPartner:
+
+            return """
+                What sports or activities \
+                do you enjoy participating in?
+                """
+
+        case .friendship:
+
+            return """
+                What do you enjoy doing \
+                in your free time?
+                """
+
+        default:
+
+            return """
+                It looks like we have some compatible \
+                networking goals. Would you like to connect?
+                """
+        }
     }
 }

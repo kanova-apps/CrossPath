@@ -13,29 +13,46 @@ nonisolated final class HybridMatchingService {
 
     private let matchingService: MatchingService
 
-    private let semanticService: ProfileSemanticMatchingService
+    private let semanticService:
+        ProfileSemanticMatchingService
 
-    private let complementaryService: ComplementaryMatchingService
+    private let complementaryService:
+        ComplementaryMatchingService
 
-    private let scoringService: HybridScoringService
+    private let goalMatchingService:
+        GoalMatchingService
+
+    private let scoringService:
+        HybridScoringService
 
     // MARK: - Initialization
 
     init(
         matchingService: MatchingService = .init(),
-        semanticService: ProfileSemanticMatchingService? = nil,
-        complementaryService: ComplementaryMatchingService = .init(),
-        scoringService: HybridScoringService = .init()
+        semanticService:
+            ProfileSemanticMatchingService? = nil,
+        complementaryService:
+            ComplementaryMatchingService = .init(),
+        scoringService:
+            HybridScoringService = .init(),
+        goalMatchingService:
+            GoalMatchingService = .init()
     ) {
 
         self.matchingService = matchingService
 
         self.semanticService =
-            semanticService ?? ProfileSemanticMatchingService()
+            semanticService ??
+            ProfileSemanticMatchingService()
 
-        self.complementaryService = complementaryService
+        self.complementaryService =
+            complementaryService
 
-        self.scoringService = scoringService
+        self.scoringService =
+            scoringService
+
+        self.goalMatchingService =
+            goalMatchingService
     }
 
     // MARK: - Availability
@@ -44,10 +61,11 @@ nonisolated final class HybridMatchingService {
 
         semanticService.isAvailable
     }
-    
+
     // MARK: - Cache Management
 
-    var embeddingCacheStatistics: EmbeddingCacheStatistics {
+    var embeddingCacheStatistics:
+        EmbeddingCacheStatistics {
 
         semanticService.cacheStatistics
     }
@@ -66,10 +84,11 @@ nonisolated final class HybridMatchingService {
 
         // MARK: - Rule-Based Matching
 
-        let ruleBasedResult = matchingService.matchResult(
-            currentUser: currentUser,
-            nearbyUser: nearbyUser
-        )
+        let ruleBasedResult =
+            matchingService.matchResult(
+                currentUser: currentUser,
+                nearbyUser: nearbyUser
+            )
 
         // MARK: - Semantic Matching
 
@@ -77,10 +96,11 @@ nonisolated final class HybridMatchingService {
 
         if semanticService.isAvailable {
 
-            semanticResult = semanticService.match(
-                currentUser: currentUser,
-                nearbyUser: nearbyUser
-            )
+            semanticResult =
+                semanticService.match(
+                    currentUser: currentUser,
+                    nearbyUser: nearbyUser
+                )
 
         } else {
 
@@ -89,18 +109,33 @@ nonisolated final class HybridMatchingService {
 
         // MARK: - Complementary Matching
 
-        let complementaryResult = complementaryService.match(
-            currentUser: currentUser,
-            nearbyUser: nearbyUser
-        )
+        let complementaryResult =
+            complementaryService.match(
+                currentUser: currentUser,
+                nearbyUser: nearbyUser
+            )
+
+        // MARK: - Goal Matching
+
+        let goalResult =
+            goalMatchingService.match(
+                currentUser: currentUser,
+                nearbyUser: nearbyUser
+            )
 
         // MARK: - Hybrid Scoring
 
-        let scoringResult = scoringService.calculate(
-            ruleBasedScore: ruleBasedResult.score,
-            semanticScore: semanticResult.overallScore,
-            complementaryScore: complementaryResult.score
-        )
+        let scoringResult =
+            scoringService.calculate(
+                ruleBasedScore:
+                    ruleBasedResult.score,
+                semanticScore:
+                    semanticResult.overallScore,
+                complementaryScore:
+                    complementaryResult.score,
+                goalScore:
+                    goalResult.overallScore
+            )
 
         // MARK: - Result
 
@@ -108,22 +143,12 @@ nonisolated final class HybridMatchingService {
             ruleBasedResult: ruleBasedResult,
             semanticResult: semanticResult,
             complementaryResult: complementaryResult,
+            goalResult: goalResult,
             semanticBonus: scoringResult.semanticBonus,
-            complementaryBonus: scoringResult.complementaryBonus,
+            complementaryBonus:
+                scoringResult.complementaryBonus,
+            goalBonus: scoringResult.goalBonus,
             score: scoringResult.score
         )
-    }
-
-    // MARK: - Convenience
-
-    func calculateMatch(
-        currentUser: UserProfile,
-        nearbyUser: UserProfile
-    ) -> Int {
-
-        match(
-            currentUser: currentUser,
-            nearbyUser: nearbyUser
-        ).score
     }
 }

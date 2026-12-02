@@ -77,6 +77,15 @@ struct MatchExplanationRow: View {
         case .complementaryRoles:
             return .purple
 
+        case .mutualGoalAlignment:
+            return .green
+
+        case .outgoingGoalAlignment:
+            return .teal
+
+        case .incomingGoalAlignment:
+            return .indigo
+
         case .general:
             return .secondary
         }

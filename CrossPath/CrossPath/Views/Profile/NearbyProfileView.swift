@@ -58,10 +58,16 @@ struct NearbyProfileView: View {
             availabilitySection
 
             matchSection
-            
+
+            goalAlignmentSection
+
             whyYouMatchSection
 
             aboutSection
+
+            NetworkingProfileSection(
+                profile: profile
+            )
 
             interestsSection
 
@@ -132,6 +138,17 @@ struct NearbyProfileView: View {
                 }
 
                 proximityView
+                
+                if isNearby,
+
+                   let intelligentMatch,
+
+                   intelligentMatch.hasGoalAlignment {
+
+                    GoalAlignmentBadge(
+                        alignment: intelligentMatch.goalAlignment
+                    )
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical)
@@ -329,4 +346,33 @@ struct NearbyProfileView: View {
             }
         }
     }
+    
+    // MARK: - Goal Alignment
+
+    @ViewBuilder
+    private var goalAlignmentSection: some View {
+
+        if isNearby,
+
+           let intelligentMatch,
+
+           intelligentMatch.hasGoalAlignment {
+
+            Section {
+
+                GoalAlignmentView(
+                    result: intelligentMatch.goalResult
+                )
+
+            } header: {
+
+                Label(
+                    "Networking Compatibility",
+                    systemImage: "target"
+                )
+            }
+        }
+    }
+    
+    
 }

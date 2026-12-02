@@ -17,6 +17,8 @@ nonisolated struct HybridScoringService: Sendable {
 
         static let complementaryWeight = 0.60
 
+        static let goalWeight = 0.70
+
         static let minimumSemanticScore = 0.60
     }
 
@@ -29,6 +31,25 @@ nonisolated struct HybridScoringService: Sendable {
         let semanticBonus: Double
 
         let complementaryBonus: Double
+
+        let goalBonus: Double
+
+        init(
+            score: Int,
+            semanticBonus: Double,
+            complementaryBonus: Double,
+            goalBonus: Double = 0
+        ) {
+
+            self.score = score
+
+            self.semanticBonus = semanticBonus
+
+            self.complementaryBonus =
+                complementaryBonus
+
+            self.goalBonus = goalBonus
+        }
     }
 
     // MARK: - Calculate
@@ -36,17 +57,24 @@ nonisolated struct HybridScoringService: Sendable {
     func calculate(
         ruleBasedScore: Int,
         semanticScore: Double,
-        complementaryScore: Double
+        complementaryScore: Double,
+        goalScore: Double = 0
     ) -> Result {
 
         let baseline = Double(
             min(max(ruleBasedScore, 0), 100)
         )
 
-        let semantic = normalized(semanticScore)
+        let semantic = normalized(
+            semanticScore
+        )
 
         let complementary = normalized(
             complementaryScore
+        )
+
+        let goal = normalized(
+            goalScore
         )
 
         // MARK: - Semantic Contribution
@@ -75,18 +103,30 @@ nonisolated struct HybridScoringService: Sendable {
             complementary *
             Configuration.complementaryWeight
 
+        let complementaryAdjustedScore =
+            semanticAdjustedScore +
+            complementaryBonus
+
+        // MARK: - Goal Contribution
+
+        let goalBonus =
+            (100 - complementaryAdjustedScore) *
+            goal *
+            Configuration.goalWeight
+
         // MARK: - Final Score
 
         let finalScore =
-            semanticAdjustedScore +
-            complementaryBonus
+            complementaryAdjustedScore +
+            goalBonus
 
         return Result(
             score: Int(
                 min(max(finalScore, 0), 100).rounded()
             ),
             semanticBonus: semanticBonus,
-            complementaryBonus: complementaryBonus
+            complementaryBonus: complementaryBonus,
+            goalBonus: goalBonus
         )
     }
 
@@ -97,6 +137,7 @@ nonisolated struct HybridScoringService: Sendable {
     ) -> Double {
 
         guard score.isFinite else {
+
             return 0
         }
 

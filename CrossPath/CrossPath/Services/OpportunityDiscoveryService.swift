@@ -20,6 +20,22 @@ nonisolated struct OpportunityDiscoveryService: Sendable {
         static let maximumOpportunities = 20
     }
 
+    // MARK: - Dependencies
+
+    private let goalOpportunityService:
+        GoalOpportunityService
+
+    // MARK: - Initialization
+
+    init(
+        goalOpportunityService:
+            GoalOpportunityService = .init()
+    ) {
+
+        self.goalOpportunityService =
+            goalOpportunityService
+    }
+
     // MARK: - Discover
 
     func discover(
@@ -29,14 +45,28 @@ nonisolated struct OpportunityDiscoveryService: Sendable {
     ) -> [ConnectionOpportunity] {
 
         guard currentUser.id != nearbyUser.id else {
+
             return []
         }
 
-        let complementary = matchResult.complementaryResult
+        let complementary =
+            matchResult.complementaryResult
 
-        let explanation = matchResult.explanation
+        let explanation =
+            matchResult.explanation
 
-        var opportunities: [ConnectionOpportunity] = []
+        // MARK: - Explicit Goal Opportunities
+
+        var opportunities =
+            goalOpportunityService.discover(
+                currentUser: currentUser,
+                nearbyUser: nearbyUser,
+                matchResult: matchResult
+            )
+
+        var existingTypes = Set(
+            opportunities.map(\.type)
+        )
 
         // MARK: - Complementary Opportunities
 
@@ -51,12 +81,20 @@ nonisolated struct OpportunityDiscoveryService: Sendable {
 
             for type in types {
 
+                // Explicit goal opportunities take priority.
+
+                guard existingTypes.insert(type).inserted else {
+
+                    continue
+                }
+
                 opportunities.append(
                     ConnectionOpportunity(
                         profile: nearbyUser,
                         type: type,
                         matchScore: matchResult.score,
-                        opportunityScore: complementary.percentage,
+                        opportunityScore:
+                            complementary.percentage,
                         explanation: type.subtitle,
                         conversationStarter:
                             explanation.conversationStarter
@@ -100,7 +138,8 @@ nonisolated struct OpportunityDiscoveryService: Sendable {
 
             if $0.rankingScore != $1.rankingScore {
 
-                return $0.rankingScore > $1.rankingScore
+                return $0.rankingScore >
+                    $1.rankingScore
             }
 
             if $0.opportunityScore != $1.opportunityScore {
@@ -111,7 +150,8 @@ nonisolated struct OpportunityDiscoveryService: Sendable {
 
             if $0.matchScore != $1.matchScore {
 
-                return $0.matchScore > $1.matchScore
+                return $0.matchScore >
+                    $1.matchScore
             }
 
             return $0.id < $1.id
@@ -139,6 +179,7 @@ nonisolated struct OpportunityDiscoveryService: Sendable {
     ) -> [ConnectionOpportunity] {
 
         guard let type else {
+
             return opportunities
         }
 

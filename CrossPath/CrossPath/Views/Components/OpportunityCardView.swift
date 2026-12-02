@@ -189,6 +189,27 @@ struct OpportunityCardView: View {
 
         case .professionalNetworking:
             return .teal
+            
+        case .careerOpportunity:
+            return .blue
+
+        case .talentRecruitment:
+            return .indigo
+
+        case .businessPartnership:
+            return .teal
+
+        case .communityConnection:
+            return .mint
+
+        case .friendship:
+            return .pink
+
+        case .travelCompanionship:
+            return .cyan
+
+        case .sportsActivity:
+            return .orange
         }
     }
 }

@@ -90,3 +90,43 @@ nonisolated struct IntelligentMatchResult:
         )
     }
 }
+
+extension IntelligentMatchResult {
+    
+    // MARK: - Goal Alignment
+
+    var goalResult: GoalMatchResult {
+
+        hybridResult.goalResult
+    }
+
+    var goalScore: Int {
+
+        hybridResult.goalScore
+    }
+
+    var goalAlignment: GoalAlignmentType {
+
+        hybridResult.goalAlignment
+    }
+
+    var hasGoalAlignment: Bool {
+
+        hybridResult.hasGoalAlignment
+    }
+
+    var hasMutualGoalAlignment: Bool {
+
+        hybridResult.hasMutualGoalAlignment
+    }
+
+    var outgoingGoalMatches: [GoalOfferingMatch] {
+
+        goalResult.outgoingMatches
+    }
+
+    var incomingGoalMatches: [GoalOfferingMatch] {
+
+        goalResult.incomingMatches
+    }
+}

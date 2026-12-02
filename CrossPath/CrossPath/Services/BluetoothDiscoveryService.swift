@@ -34,13 +34,17 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             string: "A7E10002-8B21-4C11-9A30-112233445566"
         )
 
+        static let connectionCharacteristicUUID = CBUUID(
+            string: "A7E10003-8B21-4C11-9A30-112233445566"
+        )
+
         static let staleSignalInterval: TimeInterval = 30
 
         static let staleProfileInterval: TimeInterval = 45
 
         static let refreshInterval: TimeInterval = 5
 
-        static let maximumProfileSize = 512
+        static let maximumProfileSize = BluetoothProfileCodec.maximumPayloadSize
         
         static let connectionRetryInterval: TimeInterval = 15
         
@@ -60,6 +64,33 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     private var profileCharacteristic: CBMutableCharacteristic?
 
     private var advertisedService: CBMutableService?
+    
+    private let profileCodec = BluetoothProfileCodec()
+
+    // Experimental connection transport (Debug builds only).
+    private let connectionSubject = PassthroughSubject<ReceivedConnectionMessage, Never>()
+    private let connectionWireCodec = BluetoothConnectionWireCodec()
+    private let connectionFramer = BluetoothMessageFramer()
+    private let connectionAssembler = BluetoothMessageAssembler()
+    private let connectionPeers = BluetoothPeerRegistry()
+    private var connectionCharacteristics: [UUID: CBCharacteristic] = [:]
+    private var connectionWrites: [UUID: ConnectionWrite] = [:]
+    private var nextTransferID: UInt16 = 0
+    private struct ConnectionWrite {
+        let token: UUID
+        let characteristic: CBCharacteristic
+        let frames: [Data]
+        var index: Int
+        let continuation: CheckedContinuation<Void, Error>
+        let timeout: Task<Void, Never>
+    }
+    private static var experimentalConnectionsEnabled: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
 
     // MARK: - Internal State
 
@@ -163,23 +194,16 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     private func encodeProfile(
         _ profile: UserProfile
     ) -> Bool {
+
         do {
-            let data = try JSONEncoder().encode(profile)
 
-            guard data.count <= Configuration.maximumProfileSize else {
-                errorMessage = """
-                Your profile is too large for Bluetooth sharing. \
-                Please shorten your biography or interests.
-                """
-                return false
-            }
-
-            profileData = data
+            profileData = try profileCodec.encode(profile)
 
             return true
 
         } catch {
-            errorMessage = "Unable to encode your profile."
+
+            errorMessage = error.localizedDescription
 
             return false
         }
@@ -262,7 +286,15 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             primary: true
         )
 
-        service.characteristics = [characteristic]
+        if Self.experimentalConnectionsEnabled {
+            let connection = CBMutableCharacteristic(
+                type: Configuration.connectionCharacteristicUUID,
+                properties: [.write], value: nil, permissions: [.writeable]
+            )
+            service.characteristics = [characteristic, connection]
+        } else {
+            service.characteristics = [characteristic]
+        }
 
         profileCharacteristic = characteristic
         advertisedService = service
@@ -287,6 +319,13 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // MARK: - Stop Bluetooth Operations
 
     private func stopBluetoothOperations() {
+        for id in Array(connectionWrites.keys) {
+            finishConnectionWrite(id, error: ConnectionTransportError.cancelled)
+        }
+        connectionCharacteristics.removeAll()
+        connectionPeers.reset()
+        connectionAssembler.reset()
+
 
         // MARK: - Stop Refresh Task
 
@@ -500,6 +539,9 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     private func removeNearbyUser(peripheralID: UUID) {
+        finishConnectionWrite(peripheralID, error: ConnectionTransportError.peerUnavailable)
+        connectionCharacteristics.removeValue(forKey: peripheralID)
+
 
         if let index = nearbyUsers.firstIndex(where: { $0.id == peripheralID }) {
             nearbyUsers.remove(at: index)
@@ -562,6 +604,9 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     private func refreshNearbyUsers() {
+        connectionPeers.prune()
+        connectionAssembler.prune()
+
         removeStaleUsers()
 
         for peripheral in discoveredPeripherals.values {
@@ -842,7 +887,9 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
         }
 
         peripheral.discoverCharacteristics(
-            [Configuration.profileCharacteristicUUID],
+            Self.experimentalConnectionsEnabled ?
+                [Configuration.profileCharacteristicUUID, Configuration.connectionCharacteristicUUID] :
+                [Configuration.profileCharacteristicUUID],
             for: service
         )
     }
@@ -873,10 +920,20 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
             peripheral.identifier
         ] = characteristic
 
+        if Self.experimentalConnectionsEnabled,
+           let connection = service.characteristics?.first(where: {
+               $0.uuid == Configuration.connectionCharacteristicUUID && $0.properties.contains(.write)
+           }) {
+            connectionCharacteristics[peripheral.identifier] = connection
+        }
         peripheral.readValue(for: characteristic)
     }
 
-    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+    func peripheral(
+        _ peripheral: CBPeripheral,
+        didUpdateValueFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
 
         let peripheralID = peripheral.identifier
 
@@ -884,6 +941,7 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
 
         guard isTrackedPeripheral(peripheral),
               peripheral.state == .connected else {
+
             return
         }
 
@@ -891,7 +949,9 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
 
         guard characteristic.uuid ==
                 Configuration.profileCharacteristicUUID,
+
               remoteCharacteristics[peripheralID] === characteristic else {
+
             return
         }
 
@@ -911,15 +971,10 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
 
         do {
 
-            let profile = try JSONDecoder().decode(
-                UserProfile.self,
-                from: data
-            )
-
-            guard profile.isValid else {
-
+            let profile = try profileCodec.decode(data)
+            if let previous = nearbyUsers.first(where: { $0.id == peripheralID }),
+               previous.profile.id != profile.id {
                 disconnectPeripheral(peripheral)
-
                 return
             }
 
@@ -1077,24 +1132,11 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
         )
     }
     
-    func validateProfile(_ profile: UserProfile) -> String? {
+    func validateProfile(
+        _ profile: UserProfile
+    ) -> String? {
 
-        guard profile.isValid else {
-            return "Please enter your display name."
-        }
-
-        guard let data = try? JSONEncoder().encode(profile) else {
-            return "Unable to encode your profile."
-        }
-
-        guard data.count <= Configuration.maximumProfileSize else {
-            return """
-            Your profile is too large for Bluetooth sharing. \
-            Please shorten your biography or interests.
-            """
-        }
-
-        return nil
+        profileCodec.validate(profile)
     }
     
     
@@ -1214,5 +1256,131 @@ extension BluetoothDiscoveryService: BluetoothDiscoveryProtocol {
         AnyPublisher<String?, Never> {
 
         $errorMessage.eraseToAnyPublisher()
+    }
+}
+
+// MARK: - Experimental Connection Transport
+
+extension BluetoothDiscoveryService: ConnectionTransportProtocol {
+    var receivedConnectionMessagePublisher: AnyPublisher<ReceivedConnectionMessage, Never> {
+        connectionSubject.eraseToAnyPublisher()
+    }
+
+    private func connectionTarget(for profileID: UUID) -> (CBPeripheral, CBCharacteristic)? {
+        guard Self.experimentalConnectionsEnabled, isDiscovering,
+              centralManager.state == .poweredOn, peripheralManager.state == .poweredOn,
+              currentProfile?.id != profileID else { return nil }
+        let candidates = nearbyUsers.filter { $0.profile.id == profileID }
+        // Ambiguous identities must not be routed arbitrarily.
+        guard candidates.count == 1, let user = candidates.first,
+              let peer = discoveredPeripherals[user.id], peer.state == .connected,
+              let characteristic = connectionCharacteristics[user.id] else { return nil }
+        return (peer, characteristic)
+    }
+
+    func canSendConnectionMessage(to profileID: UUID) -> Bool {
+        guard let (peer, _) = connectionTarget(for: profileID) else { return false }
+        return connectionWrites[peer.identifier] == nil
+    }
+
+    func sendConnectionMessage(_ message: ConnectionMessage) async throws {
+        try Task.checkCancellation()
+        guard Self.experimentalConnectionsEnabled, isDiscovering else { throw ConnectionTransportError.discoveryInactive }
+        guard let localID = currentProfile?.id, message.senderID == localID,
+              message.isValid, !message.isExpired() else { throw ConnectionTransportError.invalidMessage }
+        guard let (peer, characteristic) = connectionTarget(for: message.recipientID) else {
+            throw ConnectionTransportError.peerUnavailable
+        }
+        let id = peer.identifier
+        guard connectionWrites[id] == nil else { throw ConnectionTransportError.deliveryFailed }
+        let handshake = BluetoothPeerHandshake(profileID: localID, recipientID: message.recipientID)
+        let maxSize = peer.maximumWriteValueLength(for: .withResponse)
+        let first = try connectionWireCodec.encode(.handshake(handshake))
+        let second = try connectionWireCodec.encode(.message(message))
+        nextTransferID &+= 1
+        let a = try connectionFramer.frames(for: first, transferID: nextTransferID, maximumFrameSize: maxSize)
+        nextTransferID &+= 1
+        let b = try connectionFramer.frames(for: second, transferID: nextTransferID, maximumFrameSize: maxSize)
+        let frames = a + b
+        let token = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                guard !Task.isCancelled else { continuation.resume(throwing: CancellationError()); return }
+                let timeout = Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .seconds(ConnectionPolicy.deliveryTimeout)) } catch { return }
+                    self?.abortConnectionWrite(id, token: token, error: ConnectionTransportError.deliveryTimeout)
+                }
+                connectionWrites[id] = ConnectionWrite(token: token, characteristic: characteristic,
+                    frames: frames, index: 0, continuation: continuation, timeout: timeout)
+                peer.writeValue(frames[0], for: characteristic, type: .withResponse)
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.abortConnectionWrite(id, token: token, error: CancellationError())
+            }
+        }
+    }
+
+    private func finishConnectionWrite(_ id: UUID, error: Error? = nil) {
+        guard let write = connectionWrites.removeValue(forKey: id) else { return }
+        write.timeout.cancel()
+        if let error { write.continuation.resume(throwing: error) }
+        else { write.continuation.resume() }
+    }
+
+    private func abortConnectionWrite(_ id: UUID, token: UUID, error: Error) {
+        guard connectionWrites[id]?.token == token else { return }
+        finishConnectionWrite(id, error: error)
+        // Disconnect so a late write callback cannot advance a subsequent transfer.
+        if let peer = discoveredPeripherals[id] { disconnectPeripheral(peer) }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        let id = peripheral.identifier
+        guard isTrackedPeripheral(peripheral), var write = connectionWrites[id],
+              write.characteristic === characteristic else { return }
+        if let error { abortConnectionWrite(id, token: write.token, error: error); return }
+        write.index += 1
+        guard write.index < write.frames.count else { finishConnectionWrite(id); return }
+        connectionWrites[id] = write
+        peripheral.writeValue(write.frames[write.index], for: characteristic, type: .withResponse)
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        guard let first = requests.first else { return }
+        // This protocol uses one ATT write per frame; reject batched writes.
+        guard requests.count == 1, peripheral === peripheralManager,
+              Self.experimentalConnectionsEnabled, isDiscovering,
+              first.characteristic.uuid == Configuration.connectionCharacteristicUUID,
+              first.offset == 0, let data = first.value, let localID = currentProfile?.id else {
+            peripheral.respond(to: first, withResult: .requestNotSupported); return
+        }
+        let session = BluetoothPeerSessionID(transportID: first.central.identifier, role: .remoteCentral)
+        do {
+            if let complete = try connectionAssembler.receive(data, from: session.transportID) {
+                switch try connectionWireCodec.decode(complete) {
+                case .handshake(let handshake):
+                    guard handshake.isAddressed(to: localID),
+                          connectionTarget(for: handshake.profileID) != nil,
+                          connectionPeers.associate(sessionID: session, profileID: handshake.profileID,
+                            localProfileID: localID, supportsConnectionMessages: true) else {
+                        throw ConnectionTransportError.identityMismatch
+                    }
+                case .message(let message):
+                    connectionPeers.prune()
+                    guard connectionTarget(for: message.senderID) != nil else { throw ConnectionTransportError.peerUnavailable }
+                    let received = try connectionPeers.validate(message, from: session, localProfileID: localID)
+                    // ATT success is not a durable application acknowledgment.
+                    peripheral.respond(to: first, withResult: .success)
+                    connectionSubject.send(received)
+                    return
+                }
+            }
+            peripheral.respond(to: first, withResult: .success)
+        } catch {
+            connectionAssembler.removePeer(session.transportID)
+            connectionPeers.remove(session)
+            peripheral.respond(to: first, withResult: .unlikelyError)
+        }
     }
 }

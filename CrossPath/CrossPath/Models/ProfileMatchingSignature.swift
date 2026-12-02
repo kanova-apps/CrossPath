@@ -21,6 +21,10 @@ nonisolated struct ProfileMatchingSignature:
 
     let intents: [ConnectionIntent]
 
+    let networkingGoals: [NetworkingGoal]
+
+    let networkingOfferings: [NetworkingOffering]
+
     init(profile: UserProfile) {
 
         self.profileID = profile.id
@@ -32,5 +36,19 @@ nonisolated struct ProfileMatchingSignature:
         self.interests = profile.interests
 
         self.intents = profile.intents
+
+        self.networkingGoals =
+            NetworkingSelectionPolicy
+                .normalizeGoals(profile.networkingGoals)
+                .sorted {
+                    $0.rawValue < $1.rawValue
+                }
+
+        self.networkingOfferings =
+            NetworkingSelectionPolicy
+                .normalizeOfferings(profile.networkingOfferings)
+                .sorted {
+                    $0.rawValue < $1.rawValue
+                }
     }
 }

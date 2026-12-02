@@ -162,8 +162,19 @@ struct MatchBreakdownView: View {
                 color: .purple
             )
 
+            if result.hasGoalAlignment {
+
+                scoreRow(
+                    title: "Networking Goal Alignment",
+                    icon: "target",
+                    score: result.goalResult.overallScore,
+                    color: .green
+                )
+            }
+
             if result.hasSemanticContribution ||
-                result.hasComplementaryContribution {
+                result.hasComplementaryContribution ||
+                result.hasGoalContribution {
 
                 Divider()
 
@@ -171,7 +182,10 @@ struct MatchBreakdownView: View {
             }
 
             Text(
-                "These signals are combined to estimate compatibility. They are not probabilities."
+                """
+                These signals are combined to estimate \
+                compatibility. They are not probabilities.
+                """
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -204,6 +218,15 @@ struct MatchBreakdownView: View {
                     title: "Complementary expertise",
                     value: result.complementaryBonus,
                     color: .purple
+                )
+            }
+
+            if result.hasGoalContribution {
+
+                contributionRow(
+                    title: "Networking goal alignment",
+                    value: result.goalBonus,
+                    color: .green
                 )
             }
         }
@@ -250,7 +273,7 @@ struct MatchBreakdownView: View {
             )
 
             scoreRow(
-                title: "Connection Goals",
+                title: "Shared Connection Intents",
                 icon: "person.2.fill",
                 score: result.intentScore,
                 color: .blue

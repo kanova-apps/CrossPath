@@ -11,6 +11,8 @@ struct NearbyUserRow: View {
 
     let user: NearbyUser
 
+    var goalAlignment: GoalAlignmentType = .none
+
     var body: some View {
 
         HStack(spacing: 14) {
@@ -35,6 +37,13 @@ struct NearbyUserRow: View {
                 )
                 .font(.caption)
                 .foregroundStyle(.teal)
+
+                if goalAlignment != .none {
+
+                    GoalAlignmentBadge(
+                        alignment: goalAlignment
+                    )
+                }
             }
 
             Spacer()
@@ -65,6 +74,8 @@ struct NearbyUserRow: View {
         )
     }
 
+    // MARK: - Avatar
+
     private var avatar: some View {
 
         Text(user.profile.initials)
@@ -80,7 +91,9 @@ struct NearbyUserRow: View {
             )
             .clipShape(Circle())
     }
-    
+
+    // MARK: - Match Color
+
     private var matchColor: Color {
 
         switch MatchLevel(score: user.matchScore) {

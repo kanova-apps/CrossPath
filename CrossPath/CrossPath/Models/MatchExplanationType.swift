@@ -7,19 +7,34 @@
 
 import Foundation
 
-nonisolated enum MatchExplanationType: String,
+nonisolated enum MatchExplanationType:
+    String,
     Codable,
     CaseIterable,
     Equatable,
     Sendable {
 
     case sharedInterests
+
     case sharedIntents
+
     case semanticInterests
+
     case semanticProfession
+
     case semanticBiography
+
     case complementaryRoles
+
+    case mutualGoalAlignment
+
+    case outgoingGoalAlignment
+
+    case incomingGoalAlignment
+
     case general
+
+    // MARK: - Title
 
     var title: String {
 
@@ -43,10 +58,21 @@ nonisolated enum MatchExplanationType: String,
         case .complementaryRoles:
             return "Collaboration opportunity"
 
+        case .mutualGoalAlignment:
+            return "Mutual networking goals"
+
+        case .outgoingGoalAlignment:
+            return "Matches your goals"
+
+        case .incomingGoalAlignment:
+            return "Matches their goals"
+
         case .general:
             return "Explore a new connection"
         }
     }
+
+    // MARK: - Icon
 
     var icon: String {
 
@@ -70,14 +96,34 @@ nonisolated enum MatchExplanationType: String,
         case .complementaryRoles:
             return "lightbulb.fill"
 
+        case .mutualGoalAlignment:
+            return "arrow.left.arrow.right.circle.fill"
+
+        case .outgoingGoalAlignment:
+            return "arrow.up.right.circle.fill"
+
+        case .incomingGoalAlignment:
+            return "arrow.down.left.circle.fill"
+
         case .general:
             return "person.2.fill"
         }
     }
 
+    // MARK: - Priority
+
     var priority: Int {
 
         switch self {
+
+        case .mutualGoalAlignment:
+            return 130
+
+        case .outgoingGoalAlignment:
+            return 120
+
+        case .incomingGoalAlignment:
+            return 110
 
         case .complementaryRoles:
             return 100

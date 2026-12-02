@@ -42,9 +42,13 @@ struct ProfileView: View {
 
             connectionIntentSection
 
+            networkingPreferencesSection
+
             safetySection
 
             privacySection
+
+            bluetoothSharingSection
 
             saveSection
         }
@@ -342,17 +346,28 @@ struct ProfileView: View {
     // MARK: - Save Section
 
     private var saveSection: some View {
+
         Section {
+
             Button {
+
                 saveProfile()
+
             } label: {
+
                 Text("Save Profile")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .disabled(!viewModel.profile.isValid)
+            .disabled(!canSaveProfile)
         }
+    }
+    
+    private var canSaveProfile: Bool {
+
+        BluetoothProfileCodec()
+            .validate(viewModel.profile) == nil
     }
 
     // MARK: - Actions
@@ -451,6 +466,39 @@ struct ProfileView: View {
                 Manage profiles you have blocked. Blocking \
                 applies locally to your device.
                 """
+            )
+        }
+    }
+    
+    
+    // MARK: - Networking Preferences
+
+    private var networkingPreferencesSection: some View {
+
+        NetworkingPreferencesSection(
+            goals: $viewModel.profile.networkingGoals,
+            offerings: $viewModel.profile.networkingOfferings
+        )
+    }
+    
+    // MARK: - Bluetooth Sharing
+
+    private var bluetoothSharingSection: some View {
+
+        Section {
+
+            ProfilePayloadSizeView(
+                profile: viewModel.profile
+            )
+
+        } header: {
+
+            Text("Bluetooth Sharing")
+
+        } footer: {
+
+            Text(
+                "Your profile must fit within the Bluetooth sharing limit."
             )
         }
     }

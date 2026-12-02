@@ -631,14 +631,20 @@ struct DiscoveryView: View {
 
     // MARK: - Nearby User Row
 
+    // MARK: - Nearby User Row
+
     private func nearbyUserRow(
         _ user: NearbyUser
     ) -> some View {
+
         HStack(spacing: 12) {
+
             avatarView(user)
 
             VStack(alignment: .leading, spacing: 5) {
+
                 HStack(spacing: 6) {
+
                     Text(user.profile.name)
                         .font(.headline)
                         .foregroundStyle(.primary)
@@ -649,12 +655,14 @@ struct DiscoveryView: View {
                 }
 
                 if !user.profile.profession.isEmpty {
+
                     Text(user.profile.profession)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 5) {
+
                     Circle()
                         .fill(proximityColor(for: user))
                         .frame(width: 7, height: 7)
@@ -664,7 +672,20 @@ struct DiscoveryView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                // MARK: - Goal Alignment
+
+                if let intelligentMatch =
+                    viewModel.intelligentMatch(for: user),
+
+                   intelligentMatch.hasGoalAlignment {
+
+                    GoalAlignmentBadge(
+                        alignment: intelligentMatch.goalAlignment
+                    )
+                }
+
                 if !user.profile.interests.isEmpty {
+
                     Text(
                         user.profile.interests
                             .prefix(3)
