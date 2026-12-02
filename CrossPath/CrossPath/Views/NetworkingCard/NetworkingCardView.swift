@@ -19,10 +19,10 @@ struct NetworkingCardView: View {
     var body: some View {
         Form {
             Section("My networking card") {
-                Text("Shares your name, profession, bio, interests, networking preferences and public identity. Availability is excluded. Anyone with a copy can read it.")
+                Text("Shares your name, public identity and permitted profile fields. Availability and event participation are excluded. Anyone with a copy can read it.")
                     .font(.footnote)
-                Button("Generate signed card") { generate() }
-                if let qr {
+                Button("Generate signed card") { generate() }.disabled(viewModel.verifiedOnlySharing || viewModel.privacyHidden)
+                if let qr, !viewModel.verifiedOnlySharing, !viewModel.privacyHidden {
                     Image(uiImage: qr).interpolation(.none).resizable().scaledToFit()
                         .padding(16).background(.white)
                         .accessibilityLabel("Networking card QR code")
@@ -54,6 +54,9 @@ struct NetworkingCardView: View {
                 }
             }
         }
+        .onChange(of: viewModel.profileSharingPolicy) { _, _ in clearGeneratedCard() }
+        .onChange(of: viewModel.verifiedOnlySharing) { _, _ in clearGeneratedCard() }
+        .onChange(of: viewModel.privacyHidden) { _, _ in clearGeneratedCard() }
         .navigationTitle("Networking Card")
         .sheet(isPresented: $scanner) {
             NavigationStack {
@@ -71,10 +74,13 @@ struct NetworkingCardView: View {
         .alert("Networking Card", isPresented: $showMessage) { Button("OK", role: .cancel) {} } message: { Text(message) }
     }
 
+    private func clearGeneratedCard() { qr = nil; text = ""; fingerprint = "" }
+
     private func generate() {
-        qr = nil; text = ""; fingerprint = ""
+        clearGeneratedCard()
+        guard !viewModel.verifiedOnlySharing, !viewModel.privacyHidden else { return }
         do {
-            let profile = viewModel.profile
+            let profile = viewModel.profileSharingPolicy.applying(to: viewModel.profile)
             let value = try NetworkingCardCodec().encode(profile)
             let filter = CIFilter.qrCodeGenerator()
             filter.message = Data(value.utf8)
@@ -116,9 +122,11 @@ struct NetworkingCardView: View {
             try validate(card)
             if pin {
                 guard verified else { return }
+                viewModel.stopDiscovery()
                 let store = try TrustedPeerStore(localProfileID: viewModel.profile.id)
                 try store.pinVerifiedKey(card.publicKey, for: card.profile.id)
-                report("Public key trusted on this device.")
+                try store.confirmFingerprint(card.fingerprint, for: card.profile.id)
+                report("Fingerprint independently confirmed on this device.")
             } else if !viewModel.isFavourite(card.profile.id) {
                 viewModel.toggleFavourite(FavouriteProfile(profile: card.profile, matchScore: 0, lastSeenAt: .now))
                 if viewModel.isFavourite(card.profile.id) { report("Saved to Favourites.") }

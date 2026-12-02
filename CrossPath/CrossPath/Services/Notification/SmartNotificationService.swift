@@ -5,11 +5,20 @@ import UserNotifications
 @MainActor final class SmartNotificationService: ObservableObject {
     @Published var preferences: NotificationPreferences {
         didSet {
+            guard !suspended else { return }
             if let data = try? JSONEncoder().encode(preferences) { defaults.set(data, forKey: key) }
             if !preferences.enabled { center.removePendingNotificationRequests(withIdentifiers: Array(pendingIDs)) }
         }
     }
     @Published private(set) var authorization = "Not checked"
+    private var suspended = false
+    func suspendForReset() {
+        suspended = true
+        preferences = .init()
+        pendingIDs.removeAll()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+    }
     private let defaults: UserDefaults
     private let key = "crosspath.notifications.preferences.v1"
     private let center = UNUserNotificationCenter.current()
@@ -29,13 +38,17 @@ import UserNotifications
         }
     }
     func requestPermission() async {
-        do { preferences.enabled = try await center.requestAuthorization(options: [.alert, .sound]) }
-        catch { preferences.enabled = false }
+        guard !suspended else { return }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound])
+            guard !suspended else { return }
+            preferences.enabled = granted
+        } catch { if !suspended { preferences.enabled = false } }
         await refreshAuthorization()
     }
     func notify(_ type: SmartNotificationType, localID: UUID, subjectID: UUID, score: Int = 0) {
         let p = preferences
-        guard p.enabled else { return }
+        guard !suspended, p.enabled else { return }
         switch type {
         case .match: guard p.matches, score >= p.minimumScore else { return }
         case .goal: guard p.goals else { return }

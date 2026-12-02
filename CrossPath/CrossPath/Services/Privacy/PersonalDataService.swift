@@ -2,6 +2,12 @@ import Foundation
 import UserNotifications
 
 @MainActor final class PersonalDataService {
+    // Separate from exported/deleted crosspath.* preferences.
+    static let resetMarker = "CrossPath.reset.pending.v1"
+    static func resetPending(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: resetMarker)
+    }
+    func beginReset() { defaults.set(true, forKey: Self.resetMarker) }
     private let defaults: UserDefaults
     private let root: URL
     init(defaults: UserDefaults = .standard, root: URL? = nil) throws {
@@ -36,10 +42,12 @@ import UserNotifications
     }
     // Call only after stopping all writers. Errors are surfaced; deletion is not atomic.
     func deleteStoredData(deleteKeys: () throws -> Void) throws {
+        beginReset()
         try deleteKeys()
         for directory in directories where FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }
         for key in keys { defaults.removeObject(forKey: key) }
+        defaults.removeObject(forKey: Self.resetMarker)
     }
 }

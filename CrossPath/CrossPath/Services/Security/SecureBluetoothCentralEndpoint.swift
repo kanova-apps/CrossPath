@@ -14,6 +14,7 @@ import Foundation
     private let localProfileData: () -> Data?
     private var sentInitialProfile = false
     private let onPlaintext: (Data) -> Void
+    private let onConnection: (ConnectionMessage) -> Void
     private let onFailure: (Error) -> Void
     private var queue: [Data] = []
     private var writing = false
@@ -23,9 +24,11 @@ import Foundation
 
     init(peripheral: CBPeripheral, characteristic: CBCharacteristic,
          link: SecureBluetoothLink, localProfileData: @escaping () -> Data?, onPlaintext: @escaping (Data) -> Void,
+         onConnection: @escaping (ConnectionMessage) -> Void = { _ in },
          onFailure: @escaping (Error) -> Void) {
         self.peripheral = peripheral; self.characteristic = characteristic
         self.localProfileData = localProfileData
+        self.onConnection = onConnection
         self.link = link; self.onPlaintext = onPlaintext; self.onFailure = onFailure
     }
 
@@ -67,6 +70,7 @@ import Foundation
                 sentInitialProfile = true
             }
             if let plaintext = result.plaintext { onPlaintext(plaintext) }
+            if let message = result.connection { onConnection(message) }
         } catch { fail(error) }
     }
 
@@ -79,6 +83,14 @@ import Foundation
         pump()
     }
 
+    var canSendConnection: Bool {
+        state == .active && link.isEstablished && !link.isExpired && !writing && queue.isEmpty
+    }
+    // Queue acceptance only; application ACK remains the delivery evidence.
+    func sendConnection(_ message: ConnectionMessage) throws {
+        guard canSendConnection else { throw Failure.invalidState }
+        do { try enqueue(link.sealConnection(message)) } catch { fail(error); throw error }
+    }
     var peerID: UUID { link.peerID }
     var isExpired: Bool { link.isExpired }
     func refreshProfile(_ data: Data) {

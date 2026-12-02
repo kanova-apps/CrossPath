@@ -25,7 +25,13 @@ struct CrossPathApp: App {
 
         WindowGroup {
 
-            AppContentView()
+            Group {
+                if viewModel.personalDataResetInProgress {
+                    ResetRecoveryView()
+                } else {
+                    AppContentView()
+                }
+            }
                 .environmentObject(viewModel)
                 .onAppear { UNUserNotificationCenter.current().delegate = notificationDelegate }
                 .onChange(of: scenePhase) { _, newPhase in
@@ -58,5 +64,27 @@ struct CrossPathApp: App {
                     viewModel.handleMemoryWarning()
                 }
         }
+    }
+}
+
+
+private struct ResetRecoveryView: View {
+    @EnvironmentObject private var viewModel: DiscoveryViewModel
+    @State private var error = ""
+    var body: some View {
+        VStack(spacing: 16) {
+            if viewModel.personalDataResetCompleted {
+                Text("Local data deleted").font(.headline)
+                Text("Close and reopen CrossPath to start fresh.")
+            } else {
+                Text("Finish deleting local data").font(.headline)
+                Text("Discovery is disabled until deletion finishes.")
+                Button("Retry deletion", role: .destructive) {
+                    do { try viewModel.deletePersonalData(); error = "" }
+                    catch { self.error = error.localizedDescription }
+                }
+                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+            }
+        }.padding()
     }
 }

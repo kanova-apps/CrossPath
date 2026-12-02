@@ -54,6 +54,17 @@ nonisolated final class HybridMatchingService {
         self.goalMatchingService =
             goalMatchingService
     }
+    
+    
+    func calculateMatch(
+        currentUser: UserProfile,
+        nearbyUser: UserProfile
+    ) -> Int {
+        match(
+            currentUser: currentUser,
+            nearbyUser: nearbyUser
+        ).score
+    }
 
     // MARK: - Availability
 

@@ -13,12 +13,21 @@ import Foundation
         return SecureBluetoothLink(peer: peer, transportID: transportID, coordinator: coordinator,
                                    maximumFrameSize: 20, initiator: initiator)
     }
+    static func permitsBootstrap(_ bootstrap: PublicIdentityBootstrap, store: TrustedPeerStore,
+                                 verifiedOnly: Bool) -> Bool {
+        if let pinned = store.identity(for: bootstrap.profileID), pinned.publicKey != bootstrap.publicKey { return false }
+        return !verifiedOnly || store.independentlyVerifiedKey(for: bootstrap.profileID) == bootstrap.publicKey
+    }
     // First contact proves possession, not the person's identity. Persist only after confirmation.
     static func makeBootstrapLink(local: UUID, bootstrap: PublicIdentityBootstrap, transportID: UUID,
                                   initiator: Bool, isBlocked: @escaping (UUID) -> Bool) throws -> SecureBluetoothLink {
         let peer = bootstrap.profileID
         let store = try TrustedPeerStore(localProfileID: local)
         try bootstrap.validate(localID: local, blocked: isBlocked(peer), pinnedKey: store.identity(for: peer)?.publicKey)
+        guard permitsBootstrap(bootstrap, store: store,
+            verifiedOnly: UserDefaults.standard.bool(forKey: "crosspath.privacy.verifiedOnly")) else {
+            throw PublicIdentityBootstrap.Failure.blocked
+        }
         let coordinator = SecureSessionCoordinator(local: local, identity: DeviceIdentityService(),
             verifiedKey: { $0 == peer ? bootstrap.publicKey : nil }, isBlocked: isBlocked)
         return SecureBluetoothLink(peer: peer, transportID: transportID, coordinator: coordinator,

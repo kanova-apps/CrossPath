@@ -20,7 +20,7 @@ import Foundation
         entries[central.identifier] = Entry(central: central, link: link)
         return true
     }
-    func receive(_ requests: [CBATTRequest], manager: CBPeripheralManager, localProfileData: () -> Data?, onPlaintext: (UUID, Data) -> Void) {
+    func receive(_ requests: [CBATTRequest], manager: CBPeripheralManager, localProfileData: () -> Data?, onConnection: (UUID, ConnectionMessage) -> Void = { _, _ in }, onPlaintext: (UUID, Data) -> Void) {
         guard let request = requests.first else { return }
         let id = request.central.identifier
         guard requests.count == 1, request.characteristic.uuid == Self.uuid,
@@ -44,6 +44,7 @@ import Foundation
             manager.respond(to: request, withResult: .success)
             flush(manager)
             if let plaintext = result.plaintext { onPlaintext(id, plaintext) }
+            if let message = result.connection { onConnection(entry.link.peerID, message) }
         } catch {
             unbind(id)
             manager.respond(to: request, withResult: .unlikelyError)

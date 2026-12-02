@@ -11,7 +11,21 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "CrossPath", "target-membership": [ "CrossPath" ] },
+    {
+      "kind": "folder",
+      "path": "CrossPath",
+      "target-membership": [
+        "CrossPath",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "CrossPath",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    },
     { "kind": "folder", "path": "CrossPathTests", "target-membership": [ "CrossPathTests" ] },
     { "kind": "folder", "path": "CrossPathUITests", "target-membership": [ "CrossPathUITests" ] },
     {
@@ -46,6 +60,7 @@
         "ENABLE_PREVIEWS": "YES",
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "CrossPath/Info.plist",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.social-networking",
         "INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription": "CrossPath uses Bluetooth to discover nearby participating users and share your profile when you enable discovery.",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Local network communication, if implemented",

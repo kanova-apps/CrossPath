@@ -107,6 +107,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
                 }
                 self.updateNearbyUser(profile: profile, peripheralID: peripheralID)
             },
+            onConnection: { [weak self] message in self?.receiveSecureConnection(message, peer: peerID) },
             onFailure: { [weak self, weak peripheral] _ in
                 guard let self, let peripheral else { return }
                 self.disconnectPeripheral(peripheral)
@@ -152,11 +153,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         let timeout: Task<Void, Never>
     }
     private static var experimentalConnectionsEnabled: Bool {
-        #if DEBUG
-        true
-        #else
-        false
-        #endif
+        NetworkingBuildConfiguration.secureDiscoveryEnabled
     }
 
     // MARK: - Internal State
@@ -1284,10 +1281,33 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         return nil
     }
 
-    func canSendConnectionMessage(to profileID: UUID) -> Bool { false }
+    private func secureConnectionTarget(_ peer: UUID) -> SecureBluetoothCentralEndpoint? {
+        guard NetworkingBuildConfiguration.encryptedConnectionsEnabled, isDiscovering, !isConnectionPeerBlocked(peer) else { return nil }
+        let candidates = secureCentralEndpoints.values.filter { $0.peerID == peer && !$0.isExpired }
+        guard candidates.count == 1, let endpoint = candidates.first, endpoint.canSendConnection else { return nil }
+        return endpoint
+    }
+
+    func canSendConnectionMessage(to profileID: UUID) -> Bool {
+        secureConnectionTarget(profileID) != nil
+    }
 
     func sendConnectionMessage(_ message: ConnectionMessage) async throws {
-        throw ConnectionTransportError.peerUnavailable
+        try Task.checkCancellation()
+        guard message.isValid, message.senderID == currentProfile?.id, !message.isExpired() else {
+            throw ConnectionTransportError.invalidMessage
+        }
+        guard let endpoint = secureConnectionTarget(message.recipientID) else {
+            throw ConnectionTransportError.peerUnavailable
+        }
+        try endpoint.sendConnection(message)
+    }
+
+    private func receiveSecureConnection(_ message: ConnectionMessage, peer: UUID) {
+        guard NetworkingBuildConfiguration.encryptedConnectionsEnabled, isDiscovering,
+              message.senderID == peer, message.recipientID == currentProfile?.id,
+              message.isValid, !message.isExpired(), !isConnectionPeerBlocked(peer) else { return }
+        connectionSubject.send(ReceivedConnectionMessage(message: message, peerProfileID: peer))
     }
 
     private func finishConnectionWrite(_ id: UUID, error: Error? = nil) {
@@ -1371,7 +1391,9 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
                   first.characteristic === securePeripheralEndpoint.characteristic else {
                 peripheral.respond(to: first, withResult: .requestNotSupported); return
             }
-            securePeripheralEndpoint.receive(requests, manager: peripheral, localProfileData: { [weak self] in self?.profileData }) { _, _ in
+            securePeripheralEndpoint.receive(requests, manager: peripheral, localProfileData: { [weak self] in self?.profileData }, onConnection: { [weak self] peer, message in
+                self?.receiveSecureConnection(message, peer: peer)
+            }) { _, _ in
                 // Only central-side authenticated profiles enter nearby discovery.
             }
             return

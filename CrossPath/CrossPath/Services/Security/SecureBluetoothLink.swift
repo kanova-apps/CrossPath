@@ -35,6 +35,7 @@ import Foundation
     struct Incoming {
         let replyFrames: [Data]
         let plaintext: Data?
+        var connection: ConnectionMessage? = nil
     }
 
     init(peer: UUID, transportID: UUID, coordinator: SecureSessionCoordinator,
@@ -73,6 +74,7 @@ import Foundation
             let packet = try SecureBluetoothPacket(data: data)
             var reply: [Data] = []
             var plaintext: Data?
+            var connection: ConnectionMessage?
             switch packet.kind {
             case .hello:
                 guard !initiator, state == .idle else { throw Failure.invalidState }
@@ -98,8 +100,15 @@ import Foundation
                 let decoded = try coordinator.open(packet.payload, from: peer)
                 _ = try validateProfileData(decoded)
                 plaintext = decoded
+            case .connection:
+                guard state == .established else { throw Failure.invalidState }
+                let decoded = try coordinator.open(packet.payload, from: peer)
+                guard decoded.first == 0x43 else { throw Failure.invalidState }
+                let message = try ConnectionMessageCodec().decode(Data(decoded.dropFirst()))
+                guard message.senderID == peer else { throw Failure.invalidState }
+                connection = message
             }
-            return Incoming(replyFrames: reply, plaintext: plaintext)
+            return Incoming(replyFrames: reply, plaintext: plaintext, connection: connection)
         } catch { close(); throw error }
     }
     /// Caller must send all prior reply frames in order before calling this.
@@ -108,6 +117,14 @@ import Foundation
             try check()
             guard state == .established, !data.isEmpty else { throw Failure.invalidState }
             return try frames(.profile, coordinator.seal(data, for: peer))
+        } catch { close(); throw error }
+    }
+    func sealConnection(_ message: ConnectionMessage) throws -> [Data] {
+        do {
+            try check()
+            guard state == .established, message.recipientID == peer else { throw Failure.invalidState }
+            let data = Data([0x43]) + (try ConnectionMessageCodec().encode(message))
+            return try frames(.connection, coordinator.seal(data, for: peer))
         } catch { close(); throw error }
     }
     func close() {

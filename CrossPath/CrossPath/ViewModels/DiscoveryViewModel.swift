@@ -8,20 +8,29 @@
 import Foundation
 import Combine
 import CoreBluetooth
+import UserNotifications
 
 @MainActor
 final class DiscoveryViewModel: ObservableObject {
 
     @Published private(set) var personalDataResetInProgress = false
 
+    @Published private(set) var personalDataResetCompleted = false
+
     func exportPersonalData() throws -> Data {
+        guard !personalDataResetInProgress else { throw CocoaError(.userCancelled) }
         stopDiscovery()
         connectionService?.stop()
         return try PersonalDataService().exportData()
     }
 
     func deletePersonalData() throws {
+        guard !personalDataResetCompleted else { return }
+        let service = try PersonalDataService()
+        service.beginReset()
         personalDataResetInProgress = true
+        cancellables.removeAll()
+        sessionService.onSessionExpired = nil
         stopDiscovery()
         connectionService?.stop()
         connectionSubscription?.cancel()
@@ -29,18 +38,31 @@ final class DiscoveryViewModel: ObservableObject {
         connectionService = nil
         connectionIdentity = nil
         connectionSnapshot = .empty
-        endEvent()
+        eventExpiryTask?.cancel(); eventExpiryTask = nil
+        activeEvent = nil; eventObjectives = []; eventOwner = nil; eventJoinedAt = nil
+        eventSeen.removeAll(); eventStrong.removeAll()
+        networkingActivity.reset(profile.id)
         clearEncounters()
         clearFavourites()
         for blocked in blockedProfileService.blockedProfiles { _ = blockedProfileService.unblock(blocked.id) }
-        smartNotifications.preferences = .init()
+        smartNotifications.suspendForReset()
         profileStore.delete()
         profile = UserProfile()
         eventHistory = []
-        privacyHidden = false
-        privacyAnalytics = true
+        verifiedOnlySharing = true
+        privacyHidden = true
+        privacyAnalytics = false
         profileSharingPolicy = ProfileSharingPolicy(hiddenFields: [])
-        try PersonalDataService().deleteStoredData { try DeviceIdentityService().deleteAllIdentities() }
+        try service.deleteStoredData { try DeviceIdentityService().deleteAllIdentities() }
+        personalDataResetCompleted = true
+    }
+
+    @Published private(set) var verifiedOnlySharing = UserDefaults.standard.bool(forKey: "crosspath.privacy.verifiedOnly")
+
+    func setVerifiedOnlySharing(_ enabled: Bool) {
+        stopDiscovery()
+        verifiedOnlySharing = enabled
+        UserDefaults.standard.set(enabled, forKey: "crosspath.privacy.verifiedOnly")
     }
 
     @Published private(set) var privacyHidden = UserDefaults.standard.bool(forKey: "crosspath.privacy.hidden")
@@ -201,11 +223,8 @@ final class DiscoveryViewModel: ObservableObject {
     private var connectionSubscription: AnyCancellable?
 
     var connectionsEnabled: Bool {
-        #if DEBUG
-        return discoveryService is any ConnectionTransportProtocol
-        #else
-        return false
-        #endif
+        NetworkingBuildConfiguration.encryptedConnectionsEnabled &&
+            discoveryService is any ConnectionTransportProtocol
     }
 
     func configureConnections() {
@@ -335,6 +354,10 @@ final class DiscoveryViewModel: ObservableObject {
             }
         }
 
+        if PersonalDataService.resetPending() {
+            personalDataResetInProgress = true
+            return
+        }
         bind()
 
         configureSessionService()
