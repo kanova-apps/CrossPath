@@ -66,6 +66,69 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     private var advertisedService: CBMutableService?
     
     private let profileCodec = BluetoothProfileCodec()
+    private var securePeripheralEndpoint = SecureBluetoothPeripheralEndpoint()
+    private var secureCentralEndpoints: [UUID: SecureBluetoothCentralEndpoint] = [:]
+    private var secureCharacteristics: [UUID: CBCharacteristic] = [:]
+    private let bootstrapUUID = CBUUID(string: "A7E10005-8B21-4C11-9A30-112233445566")
+    private var bootstrapCharacteristic: CBMutableCharacteristic?
+    private var remoteBootstrapCharacteristics: [UUID: CBCharacteristic] = [:]
+    private var pendingBootstrap: [UUID: PublicIdentityBootstrap] = [:]
+    private var incomingBootstrap: [UUID: PublicIdentityBootstrap] = [:]
+    private var incomingBootstrapDeadlines: [UUID: ContinuousClock.Instant] = [:]
+    private var lastSecureRefresh = ContinuousClock.now
+    private var secureSubscribers: [UUID: CBCentral] = [:]
+    // Binding policy is deliberately supplied by the next integration step.
+    // Never infer authenticated identity from a legacy profile or BLE identifier.
+    var onSecurePlaintext: ((UUID, Data) -> Void)?
+
+    private func makeVerifiedLink(peerID: UUID, transportID: UUID, initiator: Bool) -> SecureBluetoothLink? {
+        guard let local = currentProfile?.id else { return nil }
+        return SecureBluetoothPeerBinding.makeLink(local: local, peer: peerID, transportID: transportID,
+            initiator: initiator, isBlocked: { [weak self] id in self?.isConnectionPeerBlocked(id) ?? true })
+    }
+
+    func attachVerifiedSecureCentral(peripheralID: UUID, peerID: UUID) -> Bool {
+        attachSecureCentral(peripheralID: peripheralID, peerID: peerID, bootstrap: nil)
+    }
+
+    private func attachSecureCentral(peripheralID: UUID, peerID: UUID, bootstrap: PublicIdentityBootstrap?) -> Bool {
+        guard Self.experimentalConnectionsEnabled, isDiscovering,
+              secureCentralEndpoints[peripheralID] == nil,
+              let peripheral = discoveredPeripherals[peripheralID], peripheral.state == .connected,
+              let characteristic = secureCharacteristics[peripheralID],
+              let link = bootstrap.flatMap({ makeBootstrapLink($0, transportID: peripheralID, initiator: true) }) ?? (bootstrap == nil ? makeVerifiedLink(peerID: peerID, transportID: peripheralID, initiator: true) : nil) else { return false }
+        let endpoint = SecureBluetoothCentralEndpoint(peripheral: peripheral, characteristic: characteristic,
+            link: link, localProfileData: { [weak self] in self?.profileData },
+            onPlaintext: { [weak self, weak peripheral] data in
+                guard let self, let peripheral else { return }
+                guard let profile = try? self.profileCodec.decode(data), profile.id == peerID,
+                      !self.isConnectionPeerBlocked(peerID) else {
+                    self.disconnectPeripheral(peripheral); return
+                }
+                self.updateNearbyUser(profile: profile, peripheralID: peripheralID)
+            },
+            onFailure: { [weak self, weak peripheral] _ in
+                guard let self, let peripheral else { return }
+                self.disconnectPeripheral(peripheral)
+            })
+        secureCentralEndpoints[peripheralID] = endpoint
+        endpoint.start()
+        return secureCentralEndpoints[peripheralID] === endpoint
+    }
+
+    private func makeBootstrapLink(_ bootstrap: PublicIdentityBootstrap, transportID: UUID, initiator: Bool) -> SecureBluetoothLink? {
+        guard let local = currentProfile?.id else { return nil }
+        return try? SecureBluetoothPeerBinding.makeBootstrapLink(local: local, bootstrap: bootstrap,
+            transportID: transportID, initiator: initiator, isBlocked: { [weak self] in self?.isConnectionPeerBlocked($0) ?? true })
+    }
+
+    func attachVerifiedSecurePeripheral(centralID: UUID, peerID: UUID) -> Bool {
+        guard Self.experimentalConnectionsEnabled, isDiscovering,
+              let central = secureSubscribers[centralID],
+              let link = makeVerifiedLink(peerID: peerID, transportID: centralID, initiator: false) else { return false }
+        return securePeripheralEndpoint.bind(central, link: link)
+    }
+
 
     // Experimental connection transport (Debug builds only).
     private let connectionSubject = PassthroughSubject<ReceivedConnectionMessage, Never>()
@@ -144,6 +207,10 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
     func startDiscovery(profile: UserProfile) {
         errorMessage = nil
+        guard Self.experimentalConnectionsEnabled else {
+            errorMessage = "Secure discovery is not available in this build."
+            return
+        }
 
         guard profile.isValid else {
             errorMessage = "Please create your profile first."
@@ -278,29 +345,13 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             return
         }
 
-        let characteristic = CBMutableCharacteristic(
-            type: Configuration.profileCharacteristicUUID,
-            properties: [.read],
-            value: nil,
-            permissions: [.readable]
-        )
-
-        let service = CBMutableService(
-            type: Configuration.serviceUUID,
-            primary: true
-        )
-
-        if Self.experimentalConnectionsEnabled {
-            let connection = CBMutableCharacteristic(
-                type: Configuration.connectionCharacteristicUUID,
-                properties: [.write], value: nil, permissions: [.writeable]
-            )
-            service.characteristics = [characteristic, connection]
-        } else {
-            service.characteristics = [characteristic]
-        }
-
-        profileCharacteristic = characteristic
+        // Fail closed: never register legacy readable profiles or signed-only writes.
+        guard Self.experimentalConnectionsEnabled else { return }
+        let service = CBMutableService(type: Configuration.serviceUUID, primary: true)
+        let bootstrap = CBMutableCharacteristic(type: bootstrapUUID, properties: [.read, .write], value: nil, permissions: [.readable, .writeable])
+        bootstrapCharacteristic = bootstrap
+        service.characteristics = [securePeripheralEndpoint.characteristic, bootstrap]
+        profileCharacteristic = nil
         advertisedService = service
 
         peripheralManager.add(service)
@@ -323,6 +374,18 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // MARK: - Stop Bluetooth Operations
 
     private func stopBluetoothOperations() {
+        for endpoint in secureCentralEndpoints.values { endpoint.close() }
+        secureCentralEndpoints.removeAll()
+        secureCharacteristics.removeAll()
+        secureSubscribers.removeAll()
+        bootstrapCharacteristic = nil
+        remoteBootstrapCharacteristics.removeAll()
+        pendingBootstrap.removeAll()
+        incomingBootstrap.removeAll()
+        incomingBootstrapDeadlines.removeAll()
+        securePeripheralEndpoint.reset()
+        securePeripheralEndpoint = SecureBluetoothPeripheralEndpoint()
+
         for id in Array(connectionWrites.keys) {
             finishConnectionWrite(id, error: ConnectionTransportError.cancelled)
         }
@@ -543,6 +606,11 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     private func removeNearbyUser(peripheralID: UUID) {
+        secureCentralEndpoints.removeValue(forKey: peripheralID)?.close()
+        secureCharacteristics.removeValue(forKey: peripheralID)
+        remoteBootstrapCharacteristics.removeValue(forKey: peripheralID)
+        pendingBootstrap.removeValue(forKey: peripheralID)
+
         finishConnectionWrite(peripheralID, error: ConnectionTransportError.peerUnavailable)
         connectionCharacteristics.removeValue(forKey: peripheralID)
 
@@ -607,7 +675,31 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         }
     }
 
+    private func pruneIncomingBootstrap() {
+        let now = ContinuousClock.now
+        for id in Array(incomingBootstrapDeadlines.keys) {
+            if let deadline = incomingBootstrapDeadlines[id], deadline <= now {
+                incomingBootstrap.removeValue(forKey: id)
+                incomingBootstrapDeadlines.removeValue(forKey: id)
+            }
+        }
+    }
+
     private func refreshNearbyUsers() {
+        pruneIncomingBootstrap()
+        securePeripheralEndpoint.prune(isBlocked: isConnectionPeerBlocked)
+        for id in Array(secureCentralEndpoints.keys) {
+            guard let endpoint = secureCentralEndpoints[id] else { continue }
+            if endpoint.isExpired || isConnectionPeerBlocked(endpoint.peerID) {
+                if let peripheral = discoveredPeripherals[id] { disconnectPeripheral(peripheral) }
+            }
+        }
+        let now = ContinuousClock.now
+        if now >= lastSecureRefresh.advanced(by: .seconds(15)), let data = profileData {
+            lastSecureRefresh = now
+            for endpoint in Array(secureCentralEndpoints.values) { endpoint.refreshProfile(data) }
+            securePeripheralEndpoint.refreshProfiles(data, manager: peripheralManager)
+        }
         connectionPeers.prune()
         connectionAssembler.prune()
 
@@ -621,13 +713,6 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
             peripheral.readRSSI()
 
-            if let characteristic =
-                remoteCharacteristics[peripheral.identifier] {
-
-                peripheral.readValue(
-                    for: characteristic
-                )
-            }
         }
     }
 
@@ -890,47 +975,28 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
             return
         }
 
-        peripheral.discoverCharacteristics(
-            Self.experimentalConnectionsEnabled ?
-                [Configuration.profileCharacteristicUUID, Configuration.connectionCharacteristicUUID] :
-                [Configuration.profileCharacteristicUUID],
-            for: service
-        )
+        guard Self.experimentalConnectionsEnabled else { disconnectPeripheral(peripheral); return }
+        peripheral.discoverCharacteristics([SecureBluetoothCentralEndpoint.uuid, bootstrapUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-
-        guard isTrackedPeripheral(peripheral),
-              peripheral.state == .connected,
-              service.uuid == Configuration.serviceUUID else {
-            return
+        guard isTrackedPeripheral(peripheral), peripheral.state == .connected,
+              service.uuid == Configuration.serviceUUID else { return }
+        guard error == nil, Self.experimentalConnectionsEnabled,
+              let secure = service.characteristics?.first(where: { $0.uuid == SecureBluetoothCentralEndpoint.uuid }),
+              secure.properties.contains(.write), secure.properties.contains(.notify) else {
+            disconnectPeripheral(peripheral); return
         }
+        guard let bootstrap = service.characteristics?.first(where: { $0.uuid == bootstrapUUID }),
+              bootstrap.properties.contains(.read), bootstrap.properties.contains(.write) else { disconnectPeripheral(peripheral); return }
+        secureCharacteristics[peripheral.identifier] = secure
+        remoteBootstrapCharacteristics[peripheral.identifier] = bootstrap
+        peripheral.readValue(for: bootstrap)
+    }
 
-        guard error == nil,
-              let characteristic = service.characteristics?.first(
-                  where: {
-                      $0.uuid ==
-                          Configuration.profileCharacteristicUUID
-                  }
-              ),
-              characteristic.properties.contains(.read) else {
-
-            disconnectPeripheral(peripheral)
-
-            return
-        }
-
-        remoteCharacteristics[
-            peripheral.identifier
-        ] = characteristic
-
-        if Self.experimentalConnectionsEnabled,
-           let connection = service.characteristics?.first(where: {
-               $0.uuid == Configuration.connectionCharacteristicUUID && $0.properties.contains(.write)
-           }) {
-            connectionCharacteristics[peripheral.identifier] = connection
-        }
-        peripheral.readValue(for: characteristic)
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        guard isTrackedPeripheral(peripheral), secureCharacteristics[peripheral.identifier] === characteristic else { return }
+        secureCentralEndpoints[peripheral.identifier]?.didUpdateNotificationState(peripheral, characteristic: characteristic, error: error)
     }
 
     func peripheral(
@@ -949,48 +1015,23 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
             return
         }
 
-        // MARK: - Validate Characteristic
-
-        guard characteristic.uuid ==
-                Configuration.profileCharacteristicUUID,
-
-              remoteCharacteristics[peripheralID] === characteristic else {
-
+        if remoteBootstrapCharacteristics[peripheralID] === characteristic {
+            guard error == nil, pendingBootstrap[peripheralID] == nil, secureCentralEndpoints[peripheralID] == nil,
+                  let data = characteristic.value, let remote = try? PublicIdentityBootstrap.decode(data),
+                  let local = currentProfile?.id, remote.profileID != local, !isConnectionPeerBlocked(remote.profileID),
+                  let packet = try? DeviceIdentityService().publicBootstrap(for: local),
+                  peripheral.maximumWriteValueLength(for: .withResponse) >= packet.count else { disconnectPeripheral(peripheral); return }
+            pendingBootstrap[peripheralID] = remote
+            peripheral.writeValue(packet, for: characteristic, type: .withResponse)
+            return
+        }
+        if secureCharacteristics[peripheralID] === characteristic {
+            secureCentralEndpoints[peripheralID]?.didUpdateValue(peripheral, characteristic: characteristic, error: error)
             return
         }
 
-        // MARK: - Validate Response
-
-        guard error == nil,
-              let data = characteristic.value,
-              !data.isEmpty,
-              data.count <= Configuration.maximumProfileSize else {
-
-            disconnectPeripheral(peripheral)
-
-            return
-        }
-
-        // MARK: - Decode Profile
-
-        do {
-
-            let profile = try profileCodec.decode(data)
-            if let previous = nearbyUsers.first(where: { $0.id == peripheralID }),
-               previous.profile.id != profile.id {
-                disconnectPeripheral(peripheral)
-                return
-            }
-
-            updateNearbyUser(
-                profile: profile,
-                peripheralID: peripheralID
-            )
-
-        } catch {
-
-            disconnectPeripheral(peripheral)
-        }
+        // No legacy profile decoding, even if a stale callback arrives.
+        disconnectPeripheral(peripheral)
     }
 
     func peripheral(
@@ -1064,48 +1105,16 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
-        guard request.characteristic.uuid ==
-                Configuration.profileCharacteristicUUID else {
-
-            peripheral.respond(
-                to: request,
-                withResult: .requestNotSupported
-            )
-
-            return
+        guard peripheral === peripheralManager, isDiscovering, Self.experimentalConnectionsEnabled,
+              request.characteristic === bootstrapCharacteristic, let local = currentProfile?.id,
+              let data = try? DeviceIdentityService().publicBootstrap(for: local) else {
+            peripheral.respond(to: request, withResult: .readNotPermitted); return
         }
-
-        guard isDiscovering,
-              let profileData else {
-
-            peripheral.respond(
-                to: request,
-                withResult: .readNotPermitted
-            )
-
-            return
-        }
-
-        guard request.offset <= profileData.count else {
-
-            peripheral.respond(
-                to: request,
-                withResult: .invalidOffset
-            )
-
-            return
-        }
-
-        request.value = profileData.subdata(
-            in: request.offset..<profileData.count
-        )
-
-        peripheral.respond(
-            to: request,
-            withResult: .success
-        )
+        guard request.offset <= data.count else { peripheral.respond(to: request, withResult: .invalidOffset); return }
+        request.value = data.subdata(in: request.offset..<data.count)
+        peripheral.respond(to: request, withResult: .success)
     }
-    
+
     private func disconnectPeripheral(_ peripheral: CBPeripheral) {
 
         let peripheralID = peripheral.identifier
@@ -1271,58 +1280,14 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
     }
 
     private func connectionTarget(for profileID: UUID) -> (CBPeripheral, CBCharacteristic)? {
-        guard Self.experimentalConnectionsEnabled, isDiscovering,
-              centralManager.state == .poweredOn, peripheralManager.state == .poweredOn,
-              currentProfile?.id != profileID else { return nil }
-        let candidates = nearbyUsers.filter { $0.profile.id == profileID }
-        // Ambiguous identities must not be routed arbitrarily.
-        guard candidates.count == 1, let user = candidates.first,
-              let peer = discoveredPeripherals[user.id], peer.state == .connected,
-              let characteristic = connectionCharacteristics[user.id] else { return nil }
-        return (peer, characteristic)
+        // Signed-only legacy connection transport is intentionally unavailable.
+        return nil
     }
 
-    func canSendConnectionMessage(to profileID: UUID) -> Bool {
-        guard !isConnectionPeerBlocked(profileID), let (peer, _) = connectionTarget(for: profileID) else { return false }
-        return connectionWrites[peer.identifier] == nil
-    }
+    func canSendConnectionMessage(to profileID: UUID) -> Bool { false }
 
     func sendConnectionMessage(_ message: ConnectionMessage) async throws {
-        try Task.checkCancellation()
-        guard Self.experimentalConnectionsEnabled, isDiscovering else { throw ConnectionTransportError.discoveryInactive }
-        guard let localID = currentProfile?.id, message.senderID == localID,
-              message.isValid, !message.isExpired(), !isConnectionPeerBlocked(message.recipientID) else { throw ConnectionTransportError.invalidMessage }
-        guard let (peer, characteristic) = connectionTarget(for: message.recipientID) else {
-            throw ConnectionTransportError.peerUnavailable
-        }
-        let id = peer.identifier
-        guard connectionWrites[id] == nil else { throw ConnectionTransportError.deliveryFailed }
-        let handshake = BluetoothPeerHandshake(profileID: localID, recipientID: message.recipientID)
-        let maxSize = peer.maximumWriteValueLength(for: .withResponse)
-        let first = try connectionWireCodec.encode(.handshake(handshake))
-        let second = try connectionSecurity.encode(message, localProfileID: localID)
-        nextTransferID &+= 1
-        let a = try connectionFramer.frames(for: first, transferID: nextTransferID, maximumFrameSize: maxSize)
-        nextTransferID &+= 1
-        let b = try connectionFramer.frames(for: second, transferID: nextTransferID, maximumFrameSize: maxSize)
-        let frames = a + b
-        let token = UUID()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                guard !Task.isCancelled else { continuation.resume(throwing: CancellationError()); return }
-                let timeout = Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .seconds(ConnectionPolicy.deliveryTimeout)) } catch { return }
-                    self?.abortConnectionWrite(id, token: token, error: ConnectionTransportError.deliveryTimeout)
-                }
-                connectionWrites[id] = ConnectionWrite(token: token, recipientID: message.recipientID, characteristic: characteristic,
-                    frames: frames, index: 0, continuation: continuation, timeout: timeout)
-                peer.writeValue(frames[0], for: characteristic, type: .withResponse)
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.abortConnectionWrite(id, token: token, error: CancellationError())
-            }
-        }
+        throw ConnectionTransportError.peerUnavailable
     }
 
     private func finishConnectionWrite(_ id: UUID, error: Error? = nil) {
@@ -1341,6 +1306,15 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         let id = peripheral.identifier
+        if isTrackedPeripheral(peripheral), remoteBootstrapCharacteristics[id] === characteristic {
+            guard error == nil, let remote = pendingBootstrap.removeValue(forKey: id),
+                  attachSecureCentral(peripheralID: id, peerID: remote.profileID, bootstrap: remote) else { disconnectPeripheral(peripheral); return }
+            return
+        }
+        if isTrackedPeripheral(peripheral), secureCharacteristics[id] === characteristic {
+            secureCentralEndpoints[id]?.didWriteValue(peripheral, characteristic: characteristic, error: error)
+            return
+        }
         guard isTrackedPeripheral(peripheral), var write = connectionWrites[id],
               write.characteristic === characteristic else { return }
         if isConnectionPeerBlocked(write.recipientID) { abortConnectionWrite(id, token: write.token, error: ConnectionTransportError.cancelled); return }
@@ -1351,50 +1325,60 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         peripheral.writeValue(write.frames[write.index], for: characteristic, type: .withResponse)
     }
 
-    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
-        guard let first = requests.first else { return }
-        // This protocol uses one ATT write per frame; reject batched writes.
-        guard requests.count == 1, peripheral === peripheralManager,
-              Self.experimentalConnectionsEnabled, isDiscovering,
-              first.characteristic.uuid == Configuration.connectionCharacteristicUUID,
-              first.offset == 0, let data = first.value, let localID = currentProfile?.id else {
-            peripheral.respond(to: first, withResult: .requestNotSupported); return
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+        guard peripheral === peripheralManager, Self.experimentalConnectionsEnabled, isDiscovering,
+              characteristic === securePeripheralEndpoint.characteristic, secureSubscribers.count < 16 else { return }
+        secureSubscribers[central.identifier] = central
+        pruneIncomingBootstrap()
+        incomingBootstrapDeadlines.removeValue(forKey: central.identifier)
+        if let remote = incomingBootstrap.removeValue(forKey: central.identifier),
+           let link = makeBootstrapLink(remote, transportID: central.identifier, initiator: false) {
+            if !securePeripheralEndpoint.bind(central, link: link) { link.close() }
         }
-        let session = BluetoothPeerSessionID(transportID: first.central.identifier, role: .remoteCentral)
-        do {
-            if let complete = try connectionAssembler.receive(data, from: session.transportID) {
-                if complete.first == ConnectionSignatureService.wireTag {
-                    connectionPeers.prune()
-                    guard let sender = connectionPeers.profileID(for: session),
-                          !isConnectionPeerBlocked(sender), connectionTarget(for: sender) != nil else {
-                        throw ConnectionTransportError.identityMismatch
-                    }
-                    let message = try connectionSecurity.verify(complete, expectedSender: sender, localProfileID: localID)
-                    let received = try connectionPeers.validate(message, from: session, localProfileID: localID)
-                    try connectionSecurity.pinVerifiedKey(from: complete, sender: sender, localProfileID: localID)
-                    peripheral.respond(to: first, withResult: .success)
-                    connectionSubject.send(received)
-                    return
-                }
-                switch try connectionWireCodec.decode(complete) {
-                case .handshake(let handshake):
-                    guard handshake.isAddressed(to: localID),
-                          !isConnectionPeerBlocked(handshake.profileID),
-                          connectionTarget(for: handshake.profileID) != nil,
-                          connectionPeers.associate(sessionID: session, profileID: handshake.profileID,
-                            localProfileID: localID, supportsConnectionMessages: true) else {
-                        throw ConnectionTransportError.identityMismatch
-                    }
-                case .message:
-                    // Never accept legacy unsigned connection messages.
-                    throw ConnectionTransportError.invalidMessage
-                }
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+        guard peripheral === peripheralManager, characteristic === securePeripheralEndpoint.characteristic else { return }
+        secureSubscribers.removeValue(forKey: central.identifier)
+        incomingBootstrap.removeValue(forKey: central.identifier)
+        incomingBootstrapDeadlines.removeValue(forKey: central.identifier)
+        securePeripheralEndpoint.unbind(central.identifier)
+    }
+
+    func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
+        guard peripheral === peripheralManager, isDiscovering else { return }
+        securePeripheralEndpoint.flush(peripheral)
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        if let first = requests.first, first.characteristic.uuid == bootstrapUUID {
+            pruneIncomingBootstrap()
+            guard peripheral === peripheralManager, isDiscovering, Self.experimentalConnectionsEnabled,
+                  requests.count == 1, first.characteristic === bootstrapCharacteristic, first.offset == 0,
+                  incomingBootstrap.count < 16, incomingBootstrap[first.central.identifier] == nil,
+                  secureSubscribers[first.central.identifier] == nil,
+                  let data = first.value, let remote = try? PublicIdentityBootstrap.decode(data),
+                  let local = currentProfile?.id, remote.profileID != local, !isConnectionPeerBlocked(remote.profileID) else {
+                peripheral.respond(to: first, withResult: .requestNotSupported); return
             }
+            incomingBootstrap[first.central.identifier] = remote
+            incomingBootstrapDeadlines[first.central.identifier] = ContinuousClock.now.advanced(by: .seconds(30))
             peripheral.respond(to: first, withResult: .success)
-        } catch {
-            connectionAssembler.removePeer(session.transportID)
-            connectionPeers.remove(session)
-            peripheral.respond(to: first, withResult: .unlikelyError)
+            return
+        }
+        if let first = requests.first, first.characteristic.uuid == SecureBluetoothPeripheralEndpoint.uuid {
+            guard peripheral === peripheralManager, Self.experimentalConnectionsEnabled, isDiscovering,
+                  first.characteristic === securePeripheralEndpoint.characteristic else {
+                peripheral.respond(to: first, withResult: .requestNotSupported); return
+            }
+            securePeripheralEndpoint.receive(requests, manager: peripheral, localProfileData: { [weak self] in self?.profileData }) { _, _ in
+                // Only central-side authenticated profiles enter nearby discovery.
+            }
+            return
+        }
+
+        if let first = requests.first {
+            peripheral.respond(to: first, withResult: .writeNotPermitted)
         }
     }
 }

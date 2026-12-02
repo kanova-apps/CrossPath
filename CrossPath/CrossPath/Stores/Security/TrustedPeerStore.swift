@@ -54,6 +54,40 @@ import CryptoKit
         return peer
     }
 
+    // The caller must obtain this fingerprint independently, not from the same BLE packet.
+    func confirmFingerprint(_ fingerprint: String, for profileID: UUID) throws {
+        guard let index = state.peers.firstIndex(where: { $0.profileID == profileID }) else {
+            throw TrustedPeerError.unknownPeer
+        }
+        guard state.peers[index].fingerprint == fingerprint.lowercased() else {
+            throw TrustedPeerError.fingerprintMismatch
+        }
+        var next = state
+        next.peers[index].independentlyVerifiedAt = .now
+        try JSONEncoder().encode(next).write(to: fileURL, options: [.atomic, .completeFileProtection])
+        state = next
+    }
+
+    func independentlyVerifiedKey(for profileID: UUID) -> Data? {
+        guard let peer = identity(for: profileID), peer.independentlyVerifiedAt != nil else { return nil }
+        return peer.publicKey
+    }
+
+    var identities: [TrustedPeerIdentity] {
+        state.peers.sorted { $0.firstSeenAt > $1.firstSeenAt }
+    }
+
+    // Remove independent verification but retain the pinned key to prevent key substitution.
+    func revokeVerification(for profileID: UUID) throws {
+        guard let index = state.peers.firstIndex(where: { $0.profileID == profileID }) else {
+            throw TrustedPeerError.unknownPeer
+        }
+        var next = state
+        next.peers[index].independentlyVerifiedAt = nil
+        try JSONEncoder().encode(next).write(to: fileURL, options: [.atomic, .completeFileProtection])
+        state = next
+    }
+
     private static func validKey(_ data: Data) -> Bool {
         data.count == 32 && (try? Curve25519.Signing.PublicKey(rawRepresentation: data)) != nil
     }

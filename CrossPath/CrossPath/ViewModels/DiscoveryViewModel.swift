@@ -12,8 +12,54 @@ import CoreBluetooth
 @MainActor
 final class DiscoveryViewModel: ObservableObject {
 
+    @Published private(set) var personalDataResetInProgress = false
+
+    func exportPersonalData() throws -> Data {
+        stopDiscovery()
+        connectionService?.stop()
+        return try PersonalDataService().exportData()
+    }
+
+    func deletePersonalData() throws {
+        personalDataResetInProgress = true
+        stopDiscovery()
+        connectionService?.stop()
+        connectionSubscription?.cancel()
+        connectionSubscription = nil
+        connectionService = nil
+        connectionIdentity = nil
+        connectionSnapshot = .empty
+        endEvent()
+        clearEncounters()
+        clearFavourites()
+        for blocked in blockedProfileService.blockedProfiles { _ = blockedProfileService.unblock(blocked.id) }
+        smartNotifications.preferences = .init()
+        profileStore.delete()
+        profile = UserProfile()
+        eventHistory = []
+        privacyHidden = false
+        privacyAnalytics = true
+        profileSharingPolicy = ProfileSharingPolicy(hiddenFields: [])
+        try PersonalDataService().deleteStoredData { try DeviceIdentityService().deleteAllIdentities() }
+    }
+
     @Published private(set) var privacyHidden = UserDefaults.standard.bool(forKey: "crosspath.privacy.hidden")
     @Published private(set) var privacyAnalytics = !UserDefaults.standard.bool(forKey: "crosspath.privacy.analyticsDisabled")
+
+    @Published private(set) var profileSharingPolicy = ProfileSharingPolicy(
+        hiddenFields: Set((UserDefaults.standard.stringArray(forKey: "crosspath.privacy.hiddenFields") ?? [])
+            .compactMap(ProfileSharingField.init(rawValue:)))
+    )
+
+    func setProfileSharing(_ field: ProfileSharingField, visible: Bool) {
+        // Close existing sessions before changing the data they may transmit.
+        stopDiscovery()
+        if visible { profileSharingPolicy.hiddenFields.remove(field) }
+        else { profileSharingPolicy.hiddenFields.insert(field) }
+        UserDefaults.standard.set(profileSharingPolicy.hiddenFields.map(\.rawValue).sorted(),
+                                  forKey: "crosspath.privacy.hiddenFields")
+        discoveryService.updateProfile(discoveryProfile)
+    }
 
     func setPrivacyHidden(_ hidden: Bool) {
         privacyHidden = hidden
@@ -53,7 +99,7 @@ final class DiscoveryViewModel: ObservableObject {
         var copy = profile
         copy.eventPresence = activeEvent.flatMap { $0.isValid() ? $0.presence : nil }
         if copy.eventPresence != nil, !eventObjectives.isEmpty { copy.networkingGoals = eventObjectives }
-        return copy
+        return profileSharingPolicy.applying(to: copy)
     }
 
     func joinEvent(_ event: NetworkingEvent, objectives: [NetworkingGoal]) throws {
@@ -63,7 +109,7 @@ final class DiscoveryViewModel: ObservableObject {
         candidate.eventPresence = event.presence
         let goals = NetworkingSelectionPolicy.normalizeGoals(objectives)
         if !goals.isEmpty { candidate.networkingGoals = goals }
-        guard discoveryService.validateProfile(candidate) == nil else { throw EventModeError.profileTooLarge }
+        guard discoveryService.validateProfile(profileSharingPolicy.applying(to: candidate)) == nil else { throw EventModeError.profileTooLarge }
         loadEventHistory()
         eventOwner = profile.id
         eventJoinedAt = .now
@@ -163,6 +209,7 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func configureConnections() {
+        guard !personalDataResetInProgress else { return }
         guard connectionsEnabled, profile.isValid,
               let transport = discoveryService as? any ConnectionTransportProtocol else { return }
         if connectionIdentity != profile.id {
@@ -369,6 +416,7 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func startDiscovery() {
+        guard !personalDataResetInProgress else { return }
         guard !privacyHidden else { errorMessage = "Profile is hidden. Enable discovery in Privacy & Security."; return }
         validateEvent()
         guard !isDiscovering,
@@ -461,6 +509,7 @@ final class DiscoveryViewModel: ObservableObject {
 
     @discardableResult
     func saveProfile() -> Bool {
+        guard !personalDataResetInProgress else { return false }
         validateEvent()
 
         if let message = discoveryService.validateProfile(discoveryProfile) {
@@ -1425,6 +1474,7 @@ final class DiscoveryViewModel: ObservableObject {
     
     
     func handleApplicationDidBecomeActive() {
+        guard !personalDataResetInProgress else { return }
 
         isApplicationActive = true
         validateEvent()
@@ -1446,6 +1496,7 @@ final class DiscoveryViewModel: ObservableObject {
     }
     
     func handleApplicationDidEnterBackground() {
+        guard !personalDataResetInProgress else { return }
 
         isApplicationActive = false
         connectionService?.stop()

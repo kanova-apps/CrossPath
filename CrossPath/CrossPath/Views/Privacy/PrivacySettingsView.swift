@@ -9,10 +9,21 @@ struct PrivacySettingsView: View {
         Form {
             Section("Bluetooth privacy") {
                 Toggle("Hide my profile", isOn: Binding(get: { viewModel.privacyHidden }, set: { viewModel.setPrivacyHidden($0) }))
-                Text("Hiding stops discovery. Visible profiles are not yet encrypted over Bluetooth.").font(.footnote)
+                Text("Hiding stops Bluetooth discovery. First-contact keys are not independently verified.").font(.footnote)
                 Toggle("Record networking analytics", isOn: Binding(get: { viewModel.privacyAnalytics }, set: { viewModel.setPrivacyAnalytics($0) }))
             }
+            Section("Bluetooth profile fields") {
+                ForEach(ProfileSharingField.allCases, id: \.self) { field in
+                    Toggle(field.title, isOn: Binding(
+                        get: { !viewModel.profileSharingPolicy.hiddenFields.contains(field) },
+                        set: { viewModel.setProfileSharing(field, visible: $0) }
+                    ))
+                }
+                Text("Your name and public identity remain visible to peers during discovery. Changing a field stops discovery; restart it to share the updated profile. Previously shared data cannot be recalled. Networking cards are separate and may contain your full profile.")
+                    .font(.footnote)
+            }
             Section("Device identity") {
+                NavigationLink("Trusted identities") { TrustedIdentitiesView() }
                 Button("Show identity fingerprint") {
                     do { fingerprint = try DeviceIdentityService().identity(for: viewModel.profile.id).fingerprint }
                     catch { self.error = error.localizedDescription }
@@ -22,6 +33,7 @@ struct PrivacySettingsView: View {
                 if !error.isEmpty { Text(error).foregroundStyle(.red) }
             }
             Section("Local activity") {
+                NavigationLink("Personal data") { PersonalDataManagementView() }
                 Button("Clear activity history", role: .destructive) { confirmClear = true }
                 Text("Clears encounters, analytics and event summaries on this device. Does not delete your profile, keys, favourites or connections.").font(.footnote)
             }

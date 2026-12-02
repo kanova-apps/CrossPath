@@ -18,6 +18,16 @@ import Security
         try loadOrCreate(for: profileID).signature(for: data)
     }
 
+    // Deletes only this app's signing-key service, including previous profile IDs.
+    func deleteAllIdentities() throws {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service, kSecAttrSynchronizable as String: false]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw DeviceIdentityError.keychain(status)
+        }
+    }
+
     private func query(for profileID: UUID) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
