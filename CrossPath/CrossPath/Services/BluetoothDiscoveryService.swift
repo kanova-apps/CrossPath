@@ -34,11 +34,21 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             string: "A7E10002-8B21-4C11-9A30-112233445566"
         )
 
-        static let staleUserInterval: TimeInterval = 30
+        static let staleSignalInterval: TimeInterval = 30
+
+        static let staleProfileInterval: TimeInterval = 45
 
         static let refreshInterval: TimeInterval = 5
 
         static let maximumProfileSize = 512
+        
+        static let connectionRetryInterval: TimeInterval = 15
+        
+        static let connectionTimeout: TimeInterval = 15
+
+        static let initialProfileTimeout: TimeInterval = 15
+        
+        static let nearbyUserUpdateInterval: TimeInterval = 5
     }
 
     // MARK: - Bluetooth Managers
@@ -63,8 +73,18 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
     private var signalStrengths: [UUID: Int] = [:]
 
-    private var lastSeenDates: [UUID: Date] = [:]
+    private var lastSignalDates: [UUID: Date] = [:]
 
+    private var lastProfileReadDates: [UUID: Date] = [:]
+
+    private var connectionRetryDates: [UUID: Date] = [:]
+    
+    private var connectionStartedDates: [UUID: Date] = [:]
+
+    private var connectionEstablishedDates: [UUID: Date] = [:]
+    
+    private var pendingDisconnections: Set<UUID> = []
+    
     private var refreshTask: Task<Void, Never>?
 
     private var discoveryRequested = false
@@ -106,12 +126,15 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     func stopDiscovery() {
+
         discoveryRequested = false
+
         isDiscovering = false
 
         stopBluetoothOperations()
 
         currentProfile = nil
+
         profileData = nil
     }
 
@@ -264,31 +287,75 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // MARK: - Stop Bluetooth Operations
 
     private func stopBluetoothOperations() {
+
+        // MARK: - Stop Refresh Task
+
         refreshTask?.cancel()
+
         refreshTask = nil
 
+        // MARK: - Stop Central Operations
+
         if centralManager.state == .poweredOn {
+
             centralManager.stopScan()
 
             for peripheral in discoveredPeripherals.values {
+
+                guard peripheral.state != .disconnected else {
+                    continue
+                }
+
+                pendingDisconnections.insert(
+                    peripheral.identifier
+                )
+
                 centralManager.cancelPeripheralConnection(
                     peripheral
                 )
             }
+
+        } else {
+
+            pendingDisconnections.removeAll()
         }
 
+        // MARK: - Stop Peripheral Operations
+
         if peripheralManager.state == .poweredOn {
+
             peripheralManager.stopAdvertising()
+
             peripheralManager.removeAllServices()
         }
 
         profileCharacteristic = nil
+
         advertisedService = nil
 
+        // MARK: - Clear Peripheral Tracking
+
         discoveredPeripherals.removeAll()
+
         remoteCharacteristics.removeAll()
+
         signalStrengths.removeAll()
-        lastSeenDates.removeAll()
+
+        // MARK: - Clear Freshness Tracking
+
+        lastSignalDates.removeAll()
+
+        lastProfileReadDates.removeAll()
+
+        // MARK: - Clear Connection Tracking
+
+        connectionStartedDates.removeAll()
+
+        connectionEstablishedDates.removeAll()
+
+        connectionRetryDates.removeAll()
+
+        // MARK: - Clear Nearby Users
 
         nearbyUsers.removeAll()
     }
@@ -334,6 +401,12 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         let rssi = signalStrengths[peripheralID] ?? -100
         let now = Date()
 
+        lastProfileReadDates[peripheralID] = now
+
+        connectionEstablishedDates.removeValue(
+            forKey: peripheralID
+        )
+
         let user = NearbyUser(
             id: peripheralID,
             profile: profile,
@@ -345,12 +418,28 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         if let index = nearbyUsers.firstIndex(
             where: { $0.id == peripheralID }
         ) {
+            let existingUser = nearbyUsers[index]
+
+            let profileChanged = existingUser.profile != profile
+
+            let rssiChanged = existingUser.rssi != rssi
+
+            let timestampExpired = now.timeIntervalSince(
+                existingUser.lastSeen
+            ) >= Configuration.nearbyUserUpdateInterval
+
+            guard profileChanged ||
+                  rssiChanged ||
+                  timestampExpired else {
+                return
+            }
+
             nearbyUsers[index] = user
+
         } else {
+
             nearbyUsers.append(user)
         }
-
-        lastSeenDates[peripheralID] = now
     }
 
     private func updateRSSI(
@@ -364,35 +453,61 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         let smoothedRSSI: Int
 
         if let previousRSSI = signalStrengths[peripheralID] {
+
             smoothedRSSI = Int(
                 (
                     Double(previousRSSI) * 0.7 +
                     Double(rssi) * 0.3
                 ).rounded()
             )
+
         } else {
+
             smoothedRSSI = rssi
         }
 
         let now = Date()
 
         signalStrengths[peripheralID] = smoothedRSSI
-        lastSeenDates[peripheralID] = now
 
-        if let index = nearbyUsers.firstIndex(
+        lastSignalDates[peripheralID] = now
+
+        guard let index = nearbyUsers.firstIndex(
             where: { $0.id == peripheralID }
-        ) {
-            nearbyUsers[index].rssi = smoothedRSSI
-            nearbyUsers[index].lastSeen = now
+        ) else {
+            return
         }
+
+        let existingUser = nearbyUsers[index]
+
+        let rssiChanged = existingUser.rssi != smoothedRSSI
+
+        let timestampExpired = now.timeIntervalSince(
+            existingUser.lastSeen
+        ) >= Configuration.nearbyUserUpdateInterval
+
+        guard rssiChanged || timestampExpired else {
+            return
+        }
+
+        var updatedUser = existingUser
+
+        updatedUser.rssi = smoothedRSSI
+
+        updatedUser.lastSeen = now
+
+        nearbyUsers[index] = updatedUser
     }
 
-    private func removeNearbyUser(
-        peripheralID: UUID
-    ) {
-        nearbyUsers.removeAll {
-            $0.id == peripheralID
+    private func removeNearbyUser(peripheralID: UUID) {
+
+        if let index = nearbyUsers.firstIndex(where: { $0.id == peripheralID }) {
+            nearbyUsers.remove(at: index)
         }
+
+        discoveredPeripherals.removeValue(
+            forKey: peripheralID
+        )
 
         remoteCharacteristics.removeValue(
             forKey: peripheralID
@@ -402,11 +517,19 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             forKey: peripheralID
         )
 
-        lastSeenDates.removeValue(
+        lastSignalDates.removeValue(
             forKey: peripheralID
         )
 
-        discoveredPeripherals.removeValue(
+        lastProfileReadDates.removeValue(
+            forKey: peripheralID
+        )
+
+        connectionStartedDates.removeValue(
+            forKey: peripheralID
+        )
+
+        connectionEstablishedDates.removeValue(
             forKey: peripheralID
         )
     }
@@ -460,42 +583,89 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     private func removeStaleUsers() {
+
+        removeExpiredRetryDates()
+
         let now = Date()
 
-        let expiredIDs = lastSeenDates.compactMap {
-            id, lastSeen -> UUID? in
+        let expiredIDs = discoveredPeripherals.keys.filter { id in
 
-            let elapsed = now.timeIntervalSince(lastSeen)
+            // MARK: - Connection Timeout
 
-            return elapsed > Configuration.staleUserInterval
-                ? id
-                : nil
+            if hasConnectionTimedOut(
+                peripheralID: id,
+                now: now
+            ) {
+                return true
+            }
+
+            // MARK: - Signal Freshness
+
+            guard let lastSignal = lastSignalDates[id] else {
+                return true
+            }
+
+            let signalElapsed = now.timeIntervalSince(
+                lastSignal
+            )
+
+            if signalElapsed >= Configuration.staleSignalInterval {
+
+                return true
+            }
+
+            // MARK: - Profile Freshness
+
+            if let lastProfileRead = lastProfileReadDates[id] {
+
+                let profileElapsed = now.timeIntervalSince(
+                    lastProfileRead
+                )
+
+                if profileElapsed >= Configuration.staleProfileInterval {
+
+                    return true
+                }
+            }
+
+            return false
         }
 
         for id in expiredIDs {
 
             if let peripheral = discoveredPeripherals[id] {
-                centralManager.cancelPeripheralConnection(
-                    peripheral
-                )
-            }
 
-            removeNearbyUser(peripheralID: id)
+                disconnectPeripheral(peripheral)
+
+            } else {
+
+                removeNearbyUser(peripheralID: id)
+            }
         }
     }
 
     // MARK: - Connection Management
 
-    private func connect(
-        to peripheral: CBPeripheral
-    ) {
-        guard peripheral.state == .disconnected else {
+    private func connect(to peripheral: CBPeripheral) {
+
+        let peripheralID = peripheral.identifier
+
+        guard isDiscovering,
+              centralManager.state == .poweredOn,
+              peripheral.state == .disconnected,
+              discoveredPeripherals[peripheralID] == nil,
+              !pendingDisconnections.contains(peripheralID),
+              canRetryConnection(for: peripheralID) else {
             return
         }
 
-        discoveredPeripherals[
-            peripheral.identifier
-        ] = peripheral
+        discoveredPeripherals[peripheralID] = peripheral
+
+        connectionStartedDates[peripheralID] = .now
+
+        connectionEstablishedDates.removeValue(
+            forKey: peripheralID
+        )
 
         peripheral.delegate = self
 
@@ -513,6 +683,12 @@ extension BluetoothDiscoveryService: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(
         _ central: CBCentralManager
     ) {
+
+        if central.state != .poweredOn {
+
+            pendingDisconnections.removeAll()
+        }
+
         updateBluetoothState()
     }
 
@@ -522,41 +698,62 @@ extension BluetoothDiscoveryService: CBCentralManagerDelegate {
         advertisementData: [String: Any],
         rssi RSSI: NSNumber
     ) {
-        guard isDiscovering else {
+
+        guard central === centralManager,
+              isDiscovering else {
             return
         }
 
         let peripheralID = peripheral.identifier
+
+        guard !pendingDisconnections.contains(peripheralID),
+              canRetryConnection(for: peripheralID) else {
+            return
+        }
 
         updateRSSI(
             RSSI.intValue,
             peripheralID: peripheralID
         )
 
-        lastSeenDates[peripheralID] = Date()
+        lastSignalDates[peripheralID] = .now
 
         if discoveredPeripherals[peripheralID] == nil {
+
             connect(to: peripheral)
         }
     }
 
-    func centralManager(
-        _ central: CBCentralManager,
-        didConnect peripheral: CBPeripheral
-    ) {
-        guard isDiscovering,
-              discoveredPeripherals[peripheral.identifier] != nil else {
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+
+        guard central === centralManager else {
+            return
+        }
+
+        let peripheralID = peripheral.identifier
+
+        guard isTrackedPeripheral(peripheral),
+              !pendingDisconnections.contains(peripheralID),
+              connectionStartedDates[peripheralID] != nil else {
+
+            pendingDisconnections.insert(peripheralID)
 
             central.cancelPeripheralConnection(peripheral)
 
             return
         }
 
-        peripheral.delegate = self
+        connectionStartedDates.removeValue(
+            forKey: peripheralID
+        )
 
-        peripheral.discoverServices([
-            Configuration.serviceUUID
-        ])
+        connectionEstablishedDates[peripheralID] = .now
+
+        lastSignalDates[peripheralID] = .now
+
+        peripheral.discoverServices(
+            [Configuration.serviceUUID]
+        )
     }
 
     func centralManager(
@@ -564,8 +761,27 @@ extension BluetoothDiscoveryService: CBCentralManagerDelegate {
         didFailToConnect peripheral: CBPeripheral,
         error: Error?
     ) {
+
+        guard central === centralManager else {
+            return
+        }
+
+        let peripheralID = peripheral.identifier
+
+        if pendingDisconnections.remove(peripheralID) != nil {
+            return
+        }
+
+        guard isTrackedPeripheral(peripheral) else {
+            return
+        }
+
+        scheduleConnectionRetry(
+            for: peripheralID
+        )
+
         removeNearbyUser(
-            peripheralID: peripheral.identifier
+            peripheralID: peripheralID
         )
     }
 
@@ -574,8 +790,30 @@ extension BluetoothDiscoveryService: CBCentralManagerDelegate {
         didDisconnectPeripheral peripheral: CBPeripheral,
         error: Error?
     ) {
+
+        guard central === centralManager else {
+            return
+        }
+
+        let peripheralID = peripheral.identifier
+
+        if pendingDisconnections.remove(peripheralID) != nil {
+            return
+        }
+
+        guard isTrackedPeripheral(peripheral) else {
+            return
+        }
+
+        if error != nil {
+
+            scheduleConnectionRetry(
+                for: peripheralID
+            )
+        }
+
         removeNearbyUser(
-            peripheralID: peripheral.identifier
+            peripheralID: peripheralID
         )
     }
 }
@@ -586,8 +824,8 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
 
-        guard isDiscovering,
-              discoveredPeripherals[peripheral.identifier] != nil else {
+        guard isTrackedPeripheral(peripheral),
+              peripheral.state == .connected else {
             return
         }
 
@@ -611,8 +849,9 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
 
-        guard isDiscovering,
-              discoveredPeripherals[peripheral.identifier] != nil else {
+        guard isTrackedPeripheral(peripheral),
+              peripheral.state == .connected,
+              service.uuid == Configuration.serviceUUID else {
             return
         }
 
@@ -638,39 +877,71 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard isDiscovering,
-              discoveredPeripherals[peripheral.identifier] != nil,
-              error == nil,
-              characteristic.uuid ==
-                Configuration.profileCharacteristicUUID,
-              let data = characteristic.value,
-              data.count <= Configuration.maximumProfileSize else {
+
+        let peripheralID = peripheral.identifier
+
+        // MARK: - Validate Connection
+
+        guard isTrackedPeripheral(peripheral),
+              peripheral.state == .connected else {
             return
         }
 
+        // MARK: - Validate Characteristic
+
+        guard characteristic.uuid ==
+                Configuration.profileCharacteristicUUID,
+              remoteCharacteristics[peripheralID] === characteristic else {
+            return
+        }
+
+        // MARK: - Validate Response
+
+        guard error == nil,
+              let data = characteristic.value,
+              !data.isEmpty,
+              data.count <= Configuration.maximumProfileSize else {
+
+            disconnectPeripheral(peripheral)
+
+            return
+        }
+
+        // MARK: - Decode Profile
+
         do {
+
             let profile = try JSONDecoder().decode(
                 UserProfile.self,
                 from: data
             )
 
             guard profile.isValid else {
+
+                disconnectPeripheral(peripheral)
+
                 return
             }
 
             updateNearbyUser(
                 profile: profile,
-                peripheralID: peripheral.identifier
+                peripheralID: peripheralID
             )
 
         } catch {
-            // Ignore incompatible or invalid remote profiles.
+
+            disconnectPeripheral(peripheral)
         }
     }
 
-    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
-        guard isDiscovering,
-              discoveredPeripherals[peripheral.identifier] != nil,
+    func peripheral(
+        _ peripheral: CBPeripheral,
+        didReadRSSI RSSI: NSNumber,
+        error: Error?
+    ) {
+
+        guard isTrackedPeripheral(peripheral),
+              peripheral.state == .connected,
               error == nil else {
             return
         }
@@ -778,7 +1049,23 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
     
     private func disconnectPeripheral(_ peripheral: CBPeripheral) {
 
-        if centralManager.state == .poweredOn {
+        let peripheralID = peripheral.identifier
+
+        guard discoveredPeripherals[peripheralID] === peripheral else {
+            return
+        }
+
+        if isDiscovering {
+
+            scheduleConnectionRetry(
+                for: peripheralID
+            )
+        }
+
+        if centralManager.state == .poweredOn,
+           peripheral.state != .disconnected {
+
+            pendingDisconnections.insert(peripheralID)
 
             centralManager.cancelPeripheralConnection(
                 peripheral
@@ -786,7 +1073,7 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
         }
 
         removeNearbyUser(
-            peripheralID: peripheral.identifier
+            peripheralID: peripheralID
         )
     }
     
@@ -808,5 +1095,124 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
         }
 
         return nil
+    }
+    
+    
+    // MARK: - Connection Retry
+
+    private func scheduleConnectionRetry(
+        for peripheralID: UUID
+    ) {
+
+        connectionRetryDates[peripheralID] = Date()
+            .addingTimeInterval(
+                Configuration.connectionRetryInterval
+            )
+    }
+
+    private func canRetryConnection(
+        for peripheralID: UUID
+    ) -> Bool {
+
+        guard let retryDate = connectionRetryDates[peripheralID] else {
+            return true
+        }
+
+        guard Date() >= retryDate else {
+            return false
+        }
+
+        connectionRetryDates.removeValue(
+            forKey: peripheralID
+        )
+
+        return true
+    }
+
+    private func removeExpiredRetryDates() {
+
+        let now = Date()
+
+        connectionRetryDates = connectionRetryDates.filter {
+            $0.value > now
+        }
+    }
+    
+    // MARK: - Connection Timeout
+
+    private func hasConnectionTimedOut(peripheralID: UUID, now: Date) -> Bool {
+
+        if let startedAt = connectionStartedDates[peripheralID] {
+
+            let elapsed = now.timeIntervalSince(
+                startedAt
+            )
+
+            if elapsed >= Configuration.connectionTimeout {
+
+                return true
+            }
+        }
+
+        if let connectedAt = connectionEstablishedDates[peripheralID],
+           lastProfileReadDates[peripheralID] == nil {
+
+            let elapsed = now.timeIntervalSince(
+                connectedAt
+            )
+
+            if elapsed >= Configuration.initialProfileTimeout {
+
+                return true
+            }
+        }
+
+        return false
+    }
+    
+    // MARK: - Peripheral Validation
+
+    private func isTrackedPeripheral(
+        _ peripheral: CBPeripheral
+    ) -> Bool {
+
+        guard isDiscovering else {
+            return false
+        }
+
+        return discoveredPeripherals[
+            peripheral.identifier
+        ] === peripheral
+    }
+}
+
+
+
+// MARK: - BluetoothDiscoveryProtocol
+
+extension BluetoothDiscoveryService: BluetoothDiscoveryProtocol {
+
+    var nearbyUsersPublisher:
+        AnyPublisher<[NearbyUser], Never> {
+
+        $nearbyUsers.eraseToAnyPublisher()
+    }
+
+    var isDiscoveringPublisher:
+        AnyPublisher<Bool, Never> {
+
+        $isDiscovering.eraseToAnyPublisher()
+    }
+
+    var bluetoothStatePublisher:
+        AnyPublisher<CBManagerState, Never> {
+
+        $bluetoothState.eraseToAnyPublisher()
+    }
+
+    var errorMessagePublisher:
+        AnyPublisher<String?, Never> {
+
+        $errorMessage.eraseToAnyPublisher()
     }
 }

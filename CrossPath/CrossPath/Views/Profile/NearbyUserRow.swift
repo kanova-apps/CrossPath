@@ -43,12 +43,14 @@ struct NearbyUserRow: View {
 
                 Text("\(user.matchScore)%")
                     .font(.headline)
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(matchColor)
+                    .contentTransition(.numericText())
 
                 Text("Match")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
 
             Image(systemName: "chevron.right")
                 .font(.caption)
@@ -77,5 +79,26 @@ struct NearbyUserRow: View {
                 )
             )
             .clipShape(Circle())
+    }
+    
+    private var matchColor: Color {
+
+        switch MatchLevel(score: user.matchScore) {
+
+        case .excellent:
+            return .green
+
+        case .strong:
+            return .teal
+
+        case .good:
+            return .blue
+
+        case .moderate:
+            return .orange
+
+        case .low:
+            return .secondary
+        }
     }
 }

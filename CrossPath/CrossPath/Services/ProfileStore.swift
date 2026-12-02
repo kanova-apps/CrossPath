@@ -7,6 +7,7 @@
 
 import Foundation
 
+@MainActor
 final class ProfileStore {
 
     private let defaults: UserDefaults
@@ -14,34 +15,59 @@ final class ProfileStore {
     private let profileKey = "crosspath.user.profile"
 
     init(defaults: UserDefaults = .standard) {
+
         self.defaults = defaults
     }
 
-    func save(_ profile: UserProfile) {
+    // MARK: - Save
 
-        guard let data = try? JSONEncoder().encode(profile) else {
-            return
+    @discardableResult
+    func save(_ profile: UserProfile) -> Bool {
+
+        do {
+
+            let data = try JSONEncoder().encode(profile)
+
+            defaults.set(data, forKey: profileKey)
+
+            return true
+
+        } catch {
+
+            print("Failed to save profile: \(error)")
+
+            return false
         }
-
-        defaults.set(data, forKey: profileKey)
     }
+
+    // MARK: - Load
 
     func load() -> UserProfile {
 
-        guard
-            let data = defaults.data(forKey: profileKey),
-            let profile = try? JSONDecoder().decode(
-                UserProfile.self,
-                from: data
-            )
-        else {
+        guard let data = defaults.data(forKey: profileKey) else {
+
             return UserProfile()
         }
 
-        return profile
+        do {
+
+            return try JSONDecoder().decode(
+                UserProfile.self,
+                from: data
+            )
+
+        } catch {
+
+            print("Failed to load profile: \(error)")
+
+            return UserProfile()
+        }
     }
 
+    // MARK: - Delete
+
     func delete() {
+
         defaults.removeObject(forKey: profileKey)
     }
 }

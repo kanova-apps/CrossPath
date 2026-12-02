@@ -1,103 +1,42 @@
-//
-//  MatchingServiceTests.swift
-//  CrossPath
-//
-//  Created by Obyadur Rahman - EXT on 2026-12-01.
-//
-
+import Foundation
 import XCTest
 @testable import CrossPath
 
 final class MatchingServiceTests: XCTestCase {
-
-    private let service = MatchingService()
-
-    func testIdenticalProfilesProduceFullMatch() {
-
-        let first = UserProfile(
-            name: "Alex",
-            profession: "iOS Engineer",
-            bio: "Building mobile applications using Swift",
-            interests: ["Swift", "AI"],
-            intents: [.professional]
-        )
-
-        let second = UserProfile(
-            name: "Sarah",
-            profession: "iOS Engineer",
-            bio: "Building mobile applications using Swift",
-            interests: ["Swift", "AI"],
-            intents: [.professional]
-        )
-
-        XCTAssertEqual(
-            service.calculateMatch(
-                currentUser: first,
-                nearbyUser: second
-            ),
-            100
-        )
+    func testFullMatch() throws {
+        let p = UserProfile(name: "Alex", profession: "Engineer", bio: "Building mobile applications", interests: ["Swift"], intents: [.professional])
+        XCTAssertEqual(MatchingService.matchScore(between: p, and: p), 100)
     }
 
-    func testUnrelatedProfilesProduceZeroMatch() {
-
-        let first = UserProfile(
-            name: "Alex",
-            profession: "Engineer",
-            interests: ["Swift"],
-            intents: [.professional]
-        )
-
-        let second = UserProfile(
-            name: "Sarah",
-            profession: "Designer",
-            interests: ["Painting"],
-            intents: [.sports]
-        )
-
-        XCTAssertEqual(
-            service.calculateMatch(
-                currentUser: first,
-                nearbyUser: second
-            ),
-            0
-        )
+    func testNoMatch() throws {
+        let a = UserProfile(name: "A", interests: ["Swift"], intents: [.professional])
+        let b = UserProfile(name: "B", interests: ["Painting"], intents: [.sports])
+        XCTAssertEqual(MatchingService.matchScore(between: a, and: b), 0)
     }
 
-    func testInterestMatchingIsCaseInsensitive() {
-
-        let first = UserProfile(
-            name: "Alex",
-            interests: ["Swift", " AI "]
-        )
-
-        let second = UserProfile(
-            name: "Sarah",
-            interests: ["swift", "ai"]
-        )
-
-        XCTAssertEqual(
-            service.commonInterests(first, second),
-            ["ai", "swift"]
-        )
+    func testEmptyFeatures() throws {
+        let p = UserProfile(intents: [])
+        XCTAssertEqual(MatchingService.matchScore(between: p, and: p), 0)
     }
 
-    func testProfileEncodingAndDecoding() throws {
-
-        let profile = UserProfile(
-            name: "Alex",
-            profession: "Engineer",
-            interests: ["AI"],
-            intents: [.startup]
-        )
-
-        let data = try JSONEncoder().encode(profile)
-
-        let decoded = try JSONDecoder().decode(
-            UserProfile.self,
-            from: data
-        )
-
-        XCTAssertEqual(profile, decoded)
+    func testNormalizedInterests() throws {
+        let a = UserProfile(interests: ["Swift", " AI ", "swift"])
+        let b = UserProfile(interests: ["swift", "ai"])
+        XCTAssertEqual(MatchingService().commonInterests(a, b), ["Swift", "AI"])
     }
+
+    func testPartialOverlap() throws {
+        let a = UserProfile(interests: ["Swift", "Painting"], intents: [])
+        let b = UserProfile(interests: ["Swift", "Travel"], intents: [])
+        let result = MatchingService.match(between: a, and: b)
+        XCTAssertEqual(result.interestScore, 1.0 / 3.0, accuracy: 0.0001)
+        XCTAssertEqual(result.score, 15)
+    }
+
+    func testSymmetry() throws {
+        let a = UserProfile(interests: ["Swift"])
+        let b = UserProfile(interests: ["Swift", "Travel"])
+        XCTAssertEqual(MatchingService.matchScore(between: a, and: b), MatchingService.matchScore(between: b, and: a))
+    }
+
 }

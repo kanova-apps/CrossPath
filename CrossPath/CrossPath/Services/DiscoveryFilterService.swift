@@ -182,7 +182,7 @@ nonisolated struct DiscoveryFilterService {
 
             // Deterministic fallback
 
-            return first.id.uuidString < second.id.uuidString
+            return first.profile.id.uuidString < second.profile.id.uuidString
         }
     }
 }

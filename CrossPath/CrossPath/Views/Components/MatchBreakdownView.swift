@@ -11,17 +11,48 @@ struct MatchBreakdownView: View {
 
     let result: MatchResult
 
+    var hybridResult: HybridMatchResult? = nil
+
+    private var score: Int {
+
+        hybridResult?.score ?? result.score
+    }
+
+    private var level: MatchLevel {
+
+        MatchLevel(score: score)
+    }
+
+    private var isIntelligentMatch: Bool {
+
+        hybridResult != nil
+    }
+    
     var body: some View {
+
         VStack(alignment: .leading, spacing: 20) {
+
             headerView
 
             Divider()
 
+            if let hybridResult {
+
+                intelligentBreakdownView(
+                    hybridResult
+                )
+
+                Divider()
+            }
+
             breakdownView
 
-            Divider()
+            if hybridResult == nil {
 
-            reasonsView
+                Divider()
+
+                reasonsView
+            }
         }
         .padding(.vertical, 8)
     }
@@ -29,8 +60,11 @@ struct MatchBreakdownView: View {
     // MARK: - Header
 
     private var headerView: some View {
+
         HStack(spacing: 16) {
+
             ZStack {
+
                 Circle()
                     .stroke(
                         matchColor.opacity(0.15),
@@ -40,7 +74,7 @@ struct MatchBreakdownView: View {
                 Circle()
                     .trim(
                         from: 0,
-                        to: CGFloat(result.score) / 100
+                        to: CGFloat(score) / 100
                     )
                     .stroke(
                         matchColor,
@@ -51,25 +85,39 @@ struct MatchBreakdownView: View {
                     )
                     .rotationEffect(.degrees(-90))
 
-                Text("\(result.score)%")
+                Text("\(score)%")
                     .font(.title2.bold())
                     .foregroundStyle(matchColor)
+                    .contentTransition(.numericText())
             }
             .frame(width: 86, height: 86)
             .accessibilityLabel(
-                "\(result.score) percent match"
+                "\(score) percent match"
             )
 
             VStack(alignment: .leading, spacing: 6) {
+
                 Label(
-                    result.level.title,
-                    systemImage: result.level.icon
+                    level.title,
+                    systemImage: level.icon
                 )
                 .font(.headline)
                 .foregroundStyle(matchColor)
 
+                if isIntelligentMatch {
+
+                    Label(
+                        "Intelligent compatibility",
+                        systemImage: "sparkles"
+                    )
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.teal)
+                }
+
                 Text(
-                    "Based on your interests, goals and profile."
+                    isIntelligentMatch
+                        ? "Based on your interests, goals and professional relevance."
+                        : "Based on your interests, goals and profile."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -78,13 +126,121 @@ struct MatchBreakdownView: View {
             Spacer(minLength: 0)
         }
     }
+    
+    // MARK: - Intelligent Breakdown
+
+    private func intelligentBreakdownView(
+        _ result: HybridMatchResult
+    ) -> some View {
+
+        VStack(alignment: .leading, spacing: 16) {
+
+            Label(
+                "Intelligent Matching",
+                systemImage: "sparkles"
+            )
+            .font(.headline)
+
+            scoreRow(
+                title: "Rule-based Compatibility",
+                icon: "person.2.fill",
+                score: Double(result.ruleBasedScore) / 100,
+                color: .teal
+            )
+
+            scoreRow(
+                title: "Semantic Similarity",
+                icon: "brain",
+                score: result.semanticResult.overallScore,
+                color: .blue
+            )
+
+            scoreRow(
+                title: "Complementary Roles",
+                icon: "briefcase.fill",
+                score: result.complementaryResult.score,
+                color: .purple
+            )
+
+            if result.hasSemanticContribution ||
+                result.hasComplementaryContribution {
+
+                Divider()
+
+                contributionView(result)
+            }
+
+            Text(
+                "These signals are combined to estimate compatibility. They are not probabilities."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+    
+    // MARK: - Score Contributions
+
+    private func contributionView(
+        _ result: HybridMatchResult
+    ) -> some View {
+
+        VStack(alignment: .leading, spacing: 10) {
+
+            Text("Compatibility Contributions")
+                .font(.subheadline.weight(.semibold))
+
+            if result.hasSemanticContribution {
+
+                contributionRow(
+                    title: "Semantic similarity",
+                    value: result.semanticBonus,
+                    color: .blue
+                )
+            }
+
+            if result.hasComplementaryContribution {
+
+                contributionRow(
+                    title: "Complementary expertise",
+                    value: result.complementaryBonus,
+                    color: .purple
+                )
+            }
+        }
+    }
+
+    private func contributionRow(
+        title: String,
+        value: Double,
+        color: Color
+    ) -> some View {
+
+        HStack {
+
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Text(
+                "+\(value, specifier: "%.1f") pts"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(color)
+        }
+    }
 
     // MARK: - Breakdown
 
     private var breakdownView: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Compatibility Breakdown")
-                .font(.headline)
+            Text(
+                isIntelligentMatch
+                    ? "Rule-based Breakdown"
+                    : "Compatibility Breakdown"
+            )
+            .font(.headline)
 
             scoreRow(
                 title: "Shared Interests",
@@ -171,7 +327,9 @@ struct MatchBreakdownView: View {
     // MARK: - Color
 
     private var matchColor: Color {
-        switch result.level {
+
+        switch level {
+
         case .excellent:
             return .green
 

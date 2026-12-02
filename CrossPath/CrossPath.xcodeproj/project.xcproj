@@ -86,6 +86,7 @@
       "id": "FB8A866030BF497700C1385E",
       "product": "Products/CrossPathTests.xctest",
       "product-type": "bundle.unit-test",
+      "last-swift-migration": "27.2",
       "test-host-target": "CrossPath",
       "dependencies": [
         "CrossPath",
@@ -97,6 +98,7 @@
       ],
       "build-settings": {
         "BUNDLE_LOADER": "$(TEST_HOST)",
+        "CLANG_ENABLE_MODULES": "YES",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
         "DEVELOPMENT_TEAM": "U9YW499936",
@@ -112,6 +114,7 @@
         "SUPPORTS_MACCATALYST": "NO",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_EMIT_LOC_STRINGS": "NO",
+        "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2",

@@ -16,6 +16,8 @@ struct DiscoveryView: View {
     @State private var displayMode: DisplayMode = .radar
     
     @State private var showFilters = false
+    
+    @State private var selectedOpportunity: ConnectionOpportunity?
 
     private enum DisplayMode: String, CaseIterable {
         case radar = "Radar"
@@ -25,27 +27,32 @@ struct DiscoveryView: View {
     // MARK: - Body
     
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            ScrollView {
-                VStack(spacing: 16) {
-                    discoveryControlSection
-                    
-                    if viewModel.profileCompletion.score < 80 {
-                        profileImprovementBanner
-                    }
+        ScrollView {
+            VStack(spacing: 16) {
 
-                    displayModeSection
+                discoveryControlSection
 
-                    if viewModel.hasActiveFilters {
-                        filterSummarySection
-                    }
+                if viewModel.profileCompletion.score < 80 {
 
-                    discoveryContent
-
-                    headerSection
+                    profileImprovementBanner
                 }
-                .padding(16)
+
+                displayModeSection
+
+                if viewModel.hasActiveFilters {
+
+                    filterSummarySection
+                }
+
+                intelligentMatchingStatusSection
+
+                discoveryContent
+
+                nearbyOpportunitiesSection
+
+                headerSection
             }
+            .padding(16)
         }
         .navigationTitle("Discover")
         .navigationBarTitleDisplayMode(.inline)
@@ -68,6 +75,91 @@ struct DiscoveryView: View {
             }
             .environmentObject(viewModel)
         }
+        .sheet(item: $selectedOpportunity) { opportunity in
+
+            NavigationStack {
+
+                OpportunityDetailView(
+                    opportunity: opportunity
+                )
+                .environmentObject(viewModel)
+            }
+        }
+        .task(id: viewModel.isDiscovering) {
+
+            guard viewModel.isDiscovering else {
+                return
+            }
+
+            while !Task.isCancelled {
+
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+
+                guard !Task.isCancelled else {
+                    return
+                }
+
+                viewModel.refreshAvailabilityFilters()
+            }
+        }
+    }
+    
+    // MARK: - Opportunities
+
+    private var visibleOpportunities: [ConnectionOpportunity] {
+
+        let visibleProfileIDs = Set(
+            viewModel.filteredUsers.map(\.profile.id)
+        )
+
+        return viewModel.nearbyOpportunities.filter {
+
+            visibleProfileIDs.contains($0.profile.id)
+        }
+    }
+    
+    @ViewBuilder
+    private var nearbyOpportunitiesSection: some View {
+
+        if viewModel.isDiscovering,
+           !visibleOpportunities.isEmpty {
+
+            NearbyOpportunitiesView(
+                opportunities: visibleOpportunities,
+                onSelect: selectOpportunity
+            )
+        }
+    }
+    
+    // MARK: - Actions
+    
+    private func selectOpportunity(
+        _ opportunity: ConnectionOpportunity
+    ) {
+
+        guard viewModel.isDiscovering,
+
+              let user = viewModel.filteredUsers.first(
+                  where: {
+                      $0.profile.id == opportunity.profile.id
+                  }
+              ),
+
+              let currentOpportunity =
+                  viewModel.opportunities(for: user).first(
+                      where: {
+                          $0.id == opportunity.id
+                      }
+                  ) else {
+
+            return
+        }
+
+        selectedOpportunity = currentOpportunity
     }
     
     // MARK: - Filter Button
@@ -524,7 +616,7 @@ struct DiscoveryView: View {
             } else {
 
                 LazyVStack(spacing: 12) {
-                    ForEach(viewModel.filteredUsers) { user in
+                    ForEach(viewModel.filteredUsers, id: \.profile.id) { user in
                         Button {
                             selectedUser = user
                         } label: {
@@ -745,6 +837,20 @@ struct DiscoveryView: View {
             viewModel.stopDiscovery()
         } else {
             viewModel.startDiscovery()
+        }
+    }
+    
+    
+    // MARK: - Intelligent Matching Status
+
+    @ViewBuilder
+    private var intelligentMatchingStatusSection: some View {
+
+        if viewModel.isDiscovering,
+           viewModel.isIntelligentMatching,
+           !viewModel.nearbyUsers.isEmpty {
+
+            IntelligentMatchingStatusView()
         }
     }
 }

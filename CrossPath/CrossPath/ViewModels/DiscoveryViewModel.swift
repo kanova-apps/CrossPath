@@ -38,60 +38,91 @@ final class DiscoveryViewModel: ObservableObject {
     @Published private(set) var favourites: [FavouriteProfile] = []
     
     @Published private(set) var blockedProfiles: [BlockedProfile] = []
+    
+    @Published private(set) var filteredUsers: [NearbyUser] = []
+    
+    
+    @Published private(set) var intelligentMatches: [UUID: IntelligentMatchResult] = [:]
+
+    @Published private(set) var nearbyOpportunities: [ConnectionOpportunity] = []
+
+    @Published private(set) var isIntelligentMatching = false
 
     // MARK: - Dependencies
 
-    private let discoveryService: BluetoothDiscoveryService
+    private let discoveryService: any BluetoothDiscoveryProtocol
 
     private let profileStore: ProfileStore
-
-    private let matchingService: MatchingService
     
     private let filterService = DiscoveryFilterService()
     
     private let profileCompletionService = ProfileCompletionService()
     
-    private let sessionService = DiscoverySessionService()
+    private let sessionService: DiscoverySessionService
     
-    private let encounterService = EncounterService()
+    private let encounterService: EncounterService
     
-    private let favouriteService = FavouriteService()
+    private let favouriteService: FavouriteService
     
-    private let blockedProfileService = BlockedProfileService()
+    private let blockedProfileService: BlockedProfileService
+    
+    private let profileDeduplicationService = ProfileDeduplicationService()
 
+    private let matchCacheService: MatchCacheService
+    
+    private var availabilityStatuses: [UUID: AvailabilityStatus] = [:]
+    
+    private let intelligentMatchingCoordinator: any IntelligentMatchingCoordinatorProtocol
+
+    private let opportunityDiscoveryService = OpportunityDiscoveryService()
+    
     private var cancellables = Set<AnyCancellable>()
 
-    // MARK: - Initialization
-
+    
+    private var isApplicationActive = true
+    
+    private var lastMatchingRequestSignature: MatchingRequestSignature?
+    
     // MARK: - Initialization
 
     init(
-        discoveryService: BluetoothDiscoveryService? = nil,
+        discoveryService: (any BluetoothDiscoveryProtocol)? = nil,
         profileStore: ProfileStore? = nil,
-        matchingService: MatchingService = .init()
+        matchingService: MatchingService = .init(),
+        sessionService: DiscoverySessionService? = nil,
+        encounterService: EncounterService? = nil,
+        favouriteService: FavouriteService? = nil,
+        blockedProfileService: BlockedProfileService? = nil,
+        intelligentMatchingCoordinator:(any IntelligentMatchingCoordinatorProtocol)? = nil
     ) {
-        self.discoveryService = discoveryService ?? .init()
-        self.profileStore = profileStore ?? .init()
-        self.matchingService = matchingService
+
+        self.discoveryService = discoveryService ?? BluetoothDiscoveryService()
+
+        self.profileStore = profileStore ?? ProfileStore()
+
+        self.sessionService =  sessionService ?? DiscoverySessionService()
+
+        self.encounterService =  encounterService ?? EncounterService()
+
+        self.favouriteService = favouriteService ?? FavouriteService()
+
+        self.blockedProfileService =  blockedProfileService ?? BlockedProfileService()
+
+        self.intelligentMatchingCoordinator =  intelligentMatchingCoordinator ??  IntelligentMatchingCoordinator()
+
+        self.matchCacheService = MatchCacheService(  matchingService: matchingService)
 
         self.profile = self.profileStore.load()
 
         bind()
 
         configureSessionService()
-        
+
         cleanUpBlockedProfiles()
     }
+    
 
     // MARK: - Computed Properties
-
-    var filteredUsers: [NearbyUser] {
-        filterService.apply(
-            filter,
-            to: nearbyUsers,
-            currentProfile: profile
-        )
-    }
 
     var bluetoothStatus: String {
         switch bluetoothState {
@@ -150,6 +181,7 @@ final class DiscoveryViewModel: ObservableObject {
             self?.stopDiscovery()
         }
     }
+    
 
     // MARK: - Discovery Actions
 
@@ -196,7 +228,15 @@ final class DiscoveryViewModel: ObservableObject {
 
         discoveryService.stopDiscovery()
 
+        clearIntelligentMatching()
+
         nearbyUsers.removeAll()
+
+        filteredUsers.removeAll()
+
+        matchCacheService.clear()
+
+        availabilityStatuses.removeAll()
 
         encounterService.flush()
 
@@ -210,14 +250,37 @@ final class DiscoveryViewModel: ObservableObject {
     // MARK: - Discovery Filters
 
     func applyFilter(_ filter: DiscoveryFilter) {
+
+        guard self.filter != filter else {
+            return
+        }
+
         self.filter = filter
+
+        refreshFilteredUsers()
     }
 
     func resetFilters() {
-        filter = .default
+
+        applyFilter(.default)
     }
 
-    // MARK: - Profile Actions
+    private func refreshFilteredUsers() {
+
+        let updatedUsers = filterService.apply(
+            filter,
+            to: nearbyUsers,
+            currentProfile: profile
+        )
+
+        guard filteredUsers != updatedUsers else {
+            return
+        }
+
+        filteredUsers = updatedUsers
+    }
+
+    // MARK: - Profile Persistence
 
     @discardableResult
     func saveProfile() -> Bool {
@@ -229,7 +292,12 @@ final class DiscoveryViewModel: ObservableObject {
             return false
         }
 
-        profileStore.save(profile)
+        guard profileStore.save(profile) else {
+
+            errorMessage = "Unable to save your profile. Please try again."
+
+            return false
+        }
 
         discoveryService.updateProfile(profile)
 
@@ -237,7 +305,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         return true
     }
-    
+
     // MARK: - Availability
 
     @discardableResult
@@ -262,7 +330,8 @@ final class DiscoveryViewModel: ObservableObject {
     func matchResult(
         for user: NearbyUser
     ) -> MatchResult {
-        matchingService.matchResult(
+
+        matchCacheService.match(
             currentUser: profile,
             nearbyUser: user.profile
         )
@@ -271,10 +340,8 @@ final class DiscoveryViewModel: ObservableObject {
     func commonInterests(
         with user: NearbyUser
     ) -> [String] {
-        matchingService.commonInterests(
-            profile,
-            user.profile
-        )
+
+        matchResult(for: user).sharedInterests
     }
 
     // MARK: - Error Handling
@@ -289,18 +356,44 @@ final class DiscoveryViewModel: ObservableObject {
 
         // MARK: - Nearby Users
 
-        discoveryService.$nearbyUsers
+        discoveryService.nearbyUsersPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] users in
+            .sink { [weak self] _ in
 
-                self?.updateMatches(users)
+                guard let self else {
+                    return
+                }
+
+                self.updateMatches(
+                    self.discoveryService.nearbyUsers
+                )
+            }
+            .store(in: &cancellables)
+
+        // MARK: - Local Profile
+
+        $profile
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+
+                guard let self,
+                      self.discoveryService.isDiscovering else {
+
+                    return
+                }
+
+                self.updateMatches(
+                    self.discoveryService.nearbyUsers
+                )
             }
             .store(in: &cancellables)
 
         // MARK: - Discovery State
 
-        discoveryService.$isDiscovering
+        discoveryService.isDiscoveringPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isActive in
@@ -311,19 +404,20 @@ final class DiscoveryViewModel: ObservableObject {
 
         // MARK: - Bluetooth State
 
-        discoveryService.$bluetoothState
+        discoveryService.bluetoothStatePublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .assign(to: &$bluetoothState)
 
         // MARK: - Error Handling
 
-        discoveryService.$errorMessage
+        discoveryService.errorMessagePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
 
                 guard let self,
                       let message else {
+
                     return
                 }
 
@@ -377,24 +471,33 @@ final class DiscoveryViewModel: ObservableObject {
     private func handleDiscoveryState(
         _ isActive: Bool
     ) {
+
         let wasDiscovering = isDiscovering
 
         isDiscovering = isActive
 
         if isActive {
 
-            guard isStartingDiscovery || wasDiscovering else {
+            guard isStartingDiscovery ||
+                  wasDiscovering else {
+
                 stopDiscovery()
+
                 return
             }
 
             isStartingDiscovery = false
 
             if discoverySession == nil {
+
                 sessionService.start(
                     duration: selectedDuration
                 )
             }
+
+            updateMatches(
+                discoveryService.nearbyUsers
+            )
 
         } else if wasDiscovering {
 
@@ -404,14 +507,43 @@ final class DiscoveryViewModel: ObservableObject {
     
     // MARK: - Matching
 
-    private func updateMatches( _ users: [NearbyUser]) {
-        
+    private func updateMatches(
+        _ users: [NearbyUser]
+    ) {
+
         guard discoveryService.isDiscovering else {
 
-            nearbyUsers.removeAll()
+            let hadMatchingState =
+                lastMatchingRequestSignature != nil ||
+                intelligentMatchingCoordinator.isMatching ||
+                !intelligentMatches.isEmpty ||
+                !nearbyOpportunities.isEmpty ||
+                isIntelligentMatching
+
+            if !nearbyUsers.isEmpty {
+
+                nearbyUsers.removeAll()
+            }
+
+            if !filteredUsers.isEmpty {
+
+                filteredUsers.removeAll()
+            }
+
+            if matchCacheService.count > 0 {
+
+                matchCacheService.clear()
+            }
+
+            if hadMatchingState {
+
+                clearIntelligentMatching()
+            }
 
             return
         }
+
+        // MARK: - Filter Profiles
 
         let allowedUsers = blockedProfileService
             .filter(users)
@@ -419,33 +551,56 @@ final class DiscoveryViewModel: ObservableObject {
                 $0.profile.id != profile.id
             }
 
-        nearbyUsers = allowedUsers.map { user in
+        // MARK: - Deduplicate Profiles
+
+        let uniqueUsers = profileDeduplicationService
+            .deduplicate(allowedUsers)
+
+        // MARK: - Maintain Cache
+
+        let activeProfileIDs = Set(
+            uniqueUsers.map { $0.profile.id }
+        )
+
+        matchCacheService.retainProfiles(
+            activeProfileIDs
+        )
+
+        retainValidIntelligentMatches(
+            for: uniqueUsers
+        )
+
+        // MARK: - Calculate Matches
+
+        let updatedUsers = uniqueUsers.map { user in
 
             var updatedUser = user
 
-            updatedUser.matchScore = matchResult(
-                for: user
-            ).score
+            if let result =
+                intelligentMatches[user.profile.id] {
 
-            return updatedUser
+                updatedUser.matchScore = result.score
 
-        }
-        .sorted {
+            } else {
 
-            if $0.matchScore == $1.matchScore {
+                let result = matchCacheService.match(
+                    currentUser: profile,
+                    nearbyUser: user.profile
+                )
 
-                return $0.rssi > $1.rssi
+                updatedUser.matchScore = result.score
             }
 
-            return $0.matchScore > $1.matchScore
+            return updatedUser
         }
 
-        if isDiscovering, discoveryService.isDiscovering {
+        // MARK: - Publish Results
 
-            encounterService.record(nearbyUsers)
+        publishMatchedUsers(updatedUsers)
 
-            favouriteService.update(nearbyUsers)
-        }
+        // MARK: - Intelligent Matching
+
+        refreshIntelligentMatching()
     }
 
     // MARK: - Encounter Actions
@@ -555,9 +710,12 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     @discardableResult
-    func blockProfile(_ profile: UserProfile) -> Bool {
+    func blockProfile(
+        _ profile: UserProfile
+    ) -> Bool {
 
         guard profile.id != self.profile.id else {
+
             return false
         }
 
@@ -568,9 +726,31 @@ final class DiscoveryViewModel: ObservableObject {
             return false
         }
 
+        // MARK: - Invalidate Matching
+
+        matchCacheService.invalidate(
+            profileID: profile.id
+        )
+
+        lastMatchingRequestSignature = nil
+
+        intelligentMatchingCoordinator.invalidate(
+            profileID: profile.id
+        )
+
+        intelligentMatches.removeValue(
+            forKey: profile.id
+        )
+
+        // MARK: - Remove Profile
+
         nearbyUsers.removeAll {
             $0.profile.id == profile.id
         }
+
+        refreshFilteredUsers()
+
+        refreshNearbyOpportunities()
 
         encounters.removeAll {
             $0.id == profile.id
@@ -592,17 +772,32 @@ final class DiscoveryViewModel: ObservableObject {
                 """
         }
 
+        // MARK: - Refresh Matching
+
+        updateMatches(
+            discoveryService.nearbyUsers
+        )
+
         return true
     }
-
+    
     @discardableResult
-    func unblockProfile(_ id: UUID) -> Bool {
+    func unblockProfile(
+        _ id: UUID
+    ) -> Bool {
 
         guard blockedProfileService.unblock(id) else {
 
             errorMessage = "Unable to unblock this profile."
 
             return false
+        }
+
+        if discoveryService.isDiscovering {
+
+            updateMatches(
+                discoveryService.nearbyUsers
+            )
         }
 
         return true
@@ -618,5 +813,481 @@ final class DiscoveryViewModel: ObservableObject {
 
             favouriteService.remove(blocked.id)
         }
+    }
+    
+    func refreshAvailabilityFilters() {
+
+        guard isDiscovering else {
+
+            availabilityStatuses.removeAll()
+
+            return
+        }
+
+        guard filter.availability != nil else {
+            return
+        }
+
+        let currentStatuses = Dictionary(
+            uniqueKeysWithValues: nearbyUsers.map { user in
+
+                (
+                    user.profile.id,
+                    user.profile.currentAvailability.effectiveStatus
+                )
+            }
+        )
+
+        guard currentStatuses != availabilityStatuses else {
+            return
+        }
+
+        availabilityStatuses = currentStatuses
+
+        refreshFilteredUsers()
+    }
+    
+    
+    // MARK: - Matching
+    
+    func intelligentMatch(
+        for user: NearbyUser
+    ) -> IntelligentMatchResult? {
+
+        guard isDiscovering,
+              !isBlocked(user.profile.id),
+
+              let result = intelligentMatches[user.profile.id],
+
+              let currentUser = nearbyUsers.first(
+                  where: { $0.profile.id == user.profile.id }
+              ),
+
+              result.currentSignature ==
+                  ProfileMatchingSignature(profile: profile),
+
+              result.nearbySignature ==
+                  ProfileMatchingSignature(
+                      profile: currentUser.profile
+                  ) else {
+
+            return nil
+        }
+
+        return result
+    }
+
+    func compatibilityScore(
+        for user: NearbyUser
+    ) -> Int {
+
+        intelligentMatch(for: user)?.score ??
+            matchResult(for: user).score
+    }
+
+    func matchExplanation(
+        for user: NearbyUser
+    ) -> MatchExplanationResult? {
+
+        intelligentMatch(for: user)?.explanation
+    }
+
+    func opportunities(
+        for user: NearbyUser
+    ) -> [ConnectionOpportunity] {
+
+        intelligentMatch(for: user)?.opportunities ?? []
+    }
+    
+    private func retainValidIntelligentMatches(
+        for users: [NearbyUser]
+    ) {
+
+        let currentSignature =
+            ProfileMatchingSignature(profile: profile)
+
+        var validMatches:
+            [UUID: IntelligentMatchResult] = [:]
+
+        for user in users {
+
+            let profileID = user.profile.id
+
+            guard !isBlocked(profileID),
+
+                  let result = intelligentMatches[profileID],
+
+                  result.currentSignature ==
+                      currentSignature,
+
+                  result.nearbySignature ==
+                      ProfileMatchingSignature(
+                          profile: user.profile
+                      ) else {
+
+                continue
+            }
+
+            validMatches[profileID] =
+                result.updatingProfile(user.profile)
+        }
+
+        if intelligentMatches != validMatches {
+
+            intelligentMatches = validMatches
+        }
+
+        refreshNearbyOpportunities()
+    }
+    
+    private func publishMatchedUsers(
+        _ users: [NearbyUser],
+        updateHistory: Bool = true
+    ) {
+
+        let sortedUsers = users.sorted { first, second in
+
+            if first.matchScore != second.matchScore {
+
+                return first.matchScore >
+                    second.matchScore
+            }
+
+            if first.rssi != second.rssi {
+
+                return first.rssi > second.rssi
+            }
+
+            return first.profile.id.uuidString <
+                second.profile.id.uuidString
+        }
+
+        let usersChanged = nearbyUsers != sortedUsers
+
+        if usersChanged {
+
+            nearbyUsers = sortedUsers
+        }
+
+        refreshFilteredUsers()
+
+        guard updateHistory,
+              usersChanged,
+              isDiscovering,
+              discoveryService.isDiscovering else {
+
+            return
+        }
+
+        encounterService.record(sortedUsers)
+
+        favouriteService.update(sortedUsers)
+    }
+    
+    private func refreshIntelligentMatching() {
+
+        guard isApplicationActive,
+              isDiscovering,
+              discoveryService.isDiscovering else {
+
+            return
+        }
+
+        guard !nearbyUsers.isEmpty else {
+
+            resetEmptyMatchingState()
+
+            return
+        }
+
+        let profiles = nearbyUsers.map(\.profile)
+
+        let signature = MatchingRequestSignature(
+            currentUser: profile,
+            nearbyUsers: profiles
+        )
+
+        guard lastMatchingRequestSignature != signature else {
+
+            return
+        }
+
+        lastMatchingRequestSignature = signature
+
+        intelligentMatchingCoordinator.match(
+            currentUser: profile,
+            nearbyUsers: profiles
+        ) { [weak self] results in
+
+            guard let self else {
+                return
+            }
+
+            if results.isEmpty {
+
+                self.lastMatchingRequestSignature = nil
+            }
+
+            self.applyIntelligentMatches(results)
+        }
+
+        let isMatching =
+            intelligentMatchingCoordinator.isMatching
+
+        if isIntelligentMatching != isMatching {
+
+            isIntelligentMatching = isMatching
+        }
+    }
+    
+    private func applyIntelligentMatches(
+        _ results: [IntelligentMatchResult]
+    ) {
+
+        guard isApplicationActive,
+              isDiscovering,
+              discoveryService.isDiscovering else {
+
+            return
+        }
+
+        if isIntelligentMatching {
+
+            isIntelligentMatching = false
+        }
+
+        let currentSignature =
+            ProfileMatchingSignature(profile: profile)
+
+        let activeUsers = profileDeduplicationService
+            .deduplicate(
+                blockedProfileService
+                    .filter(discoveryService.nearbyUsers)
+                    .filter {
+                        $0.profile.id != profile.id
+                    }
+            )
+
+        let activeProfiles = Dictionary(
+            uniqueKeysWithValues: activeUsers.map {
+                ($0.profile.id, $0.profile)
+            }
+        )
+
+        var validMatches:
+            [UUID: IntelligentMatchResult] = [:]
+
+        for result in results {
+
+            guard !isBlocked(result.profileID),
+
+                  let activeProfile =
+                      activeProfiles[result.profileID],
+
+                  result.currentSignature ==
+                      currentSignature,
+
+                  result.nearbySignature ==
+                      ProfileMatchingSignature(
+                          profile: activeProfile
+                      ) else {
+
+                continue
+            }
+
+            validMatches[result.profileID] =
+                result.updatingProfile(activeProfile)
+        }
+
+        if intelligentMatches != validMatches {
+
+            intelligentMatches = validMatches
+        }
+
+        // MARK: - Update Compatibility Scores
+
+        let updatedUsers = activeUsers.map { user in
+
+            var updatedUser = user
+
+            if let result =
+                validMatches[user.profile.id] {
+
+                updatedUser.matchScore = result.score
+
+            } else {
+
+                updatedUser.matchScore =
+                    matchCacheService.match(
+                        currentUser: profile,
+                        nearbyUser: user.profile
+                    ).score
+            }
+
+            return updatedUser
+        }
+
+        publishMatchedUsers(updatedUsers)
+
+        refreshNearbyOpportunities()
+    }
+    
+    private func refreshNearbyOpportunities() {
+
+        let opportunities = intelligentMatches.values
+            .flatMap(\.opportunities)
+            .filter {
+                !isBlocked($0.profile.id)
+            }
+
+        let rankedOpportunities =
+            opportunityDiscoveryService.rank(
+                opportunities
+            )
+
+        guard nearbyOpportunities !=
+                rankedOpportunities else {
+
+            return
+        }
+
+        nearbyOpportunities = rankedOpportunities
+    }
+    
+    private func resetEmptyMatchingState() {
+
+        guard lastMatchingRequestSignature != nil ||
+              intelligentMatchingCoordinator.isMatching ||
+              !intelligentMatches.isEmpty ||
+              !nearbyOpportunities.isEmpty ||
+              isIntelligentMatching else {
+
+            return
+        }
+
+        lastMatchingRequestSignature = nil
+
+        intelligentMatchingCoordinator.retainProfiles([])
+
+        if !intelligentMatches.isEmpty {
+
+            intelligentMatches.removeAll()
+        }
+
+        if !nearbyOpportunities.isEmpty {
+
+            nearbyOpportunities.removeAll()
+        }
+
+        if isIntelligentMatching {
+
+            isIntelligentMatching = false
+        }
+    }
+    
+    private func clearIntelligentMatching() {
+
+        lastMatchingRequestSignature = nil
+
+        intelligentMatchingCoordinator.clear()
+
+        if !intelligentMatches.isEmpty {
+
+            intelligentMatches.removeAll()
+        }
+
+        if !nearbyOpportunities.isEmpty {
+
+            nearbyOpportunities.removeAll()
+        }
+
+        if isIntelligentMatching {
+
+            isIntelligentMatching = false
+        }
+    }
+    
+    // MARK: - Intelligent Matching Lifecycle
+
+    private func cancelIntelligentMatching() {
+
+        lastMatchingRequestSignature = nil
+
+        intelligentMatchingCoordinator.cancel()
+
+        if isIntelligentMatching {
+
+            isIntelligentMatching = false
+        }
+    }
+    
+    
+    func handleApplicationDidBecomeActive() {
+
+        isApplicationActive = true
+
+        validateDiscoverySession()
+
+        refreshEncounters()
+
+        guard isDiscovering,
+              discoveryService.isDiscovering else {
+
+            return
+        }
+
+        updateMatches(
+            discoveryService.nearbyUsers
+        )
+    }
+    
+    func handleApplicationDidEnterBackground() {
+
+        isApplicationActive = false
+
+        cancelIntelligentMatching()
+
+        persistEncounters()
+
+        persistFavourites()
+    }
+    
+    func handleMemoryWarning() {
+
+        lastMatchingRequestSignature = nil
+
+        intelligentMatchingCoordinator.releaseResources()
+
+        intelligentMatches.removeAll()
+
+        nearbyOpportunities.removeAll()
+
+        isIntelligentMatching = false
+
+        matchCacheService.clear()
+
+        guard isDiscovering,
+              discoveryService.isDiscovering else {
+
+            return
+        }
+
+        let updatedUsers = nearbyUsers.map { user in
+
+            var updatedUser = user
+
+            updatedUser.matchScore =
+                matchCacheService.match(
+                    currentUser: profile,
+                    nearbyUser: user.profile
+                ).score
+
+            return updatedUser
+        }
+
+        publishMatchedUsers(
+            updatedUsers,
+            updateHistory: false
+        )
     }
 }

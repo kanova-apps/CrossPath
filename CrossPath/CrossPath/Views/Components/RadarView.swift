@@ -15,8 +15,6 @@ struct RadarView: View {
 
     var onUserSelected: ((NearbyUser) -> Void)? = nil
 
-    @Environment(\.accessibilityReduceMotion)
-    private var reduceMotion
 
     // MARK: - Body
 
@@ -34,7 +32,9 @@ struct RadarView: View {
     // MARK: - Radar Content
 
     private var radarContent: some View {
+
         GeometryReader { geometry in
+
             let size = min(
                 geometry.size.width,
                 geometry.size.height
@@ -46,18 +46,22 @@ struct RadarView: View {
             )
 
             ZStack {
+
                 radarBackground(size: size)
 
                 radarGrid(size: size)
 
                 if isDiscovering {
-                    radarSweep(size: size)
+
+                    RadarSweepView(size: size)
                 }
 
                 centerMarker
 
                 if isDiscovering {
-                    ForEach(users) { user in
+
+                    ForEach(users, id: \.profile.id) { user in
+
                         userMarker(user)
                             .position(
                                 position(
@@ -148,75 +152,6 @@ struct RadarView: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: - Animated Sweep
-
-    @ViewBuilder
-    private func radarSweep(
-        size: CGFloat
-    ) -> some View {
-        if reduceMotion {
-            sweepContent(size: size)
-        } else {
-            TimelineView(.animation) { context in
-                let duration: Double = 5
-
-                let elapsed = context.date
-                    .timeIntervalSinceReferenceDate
-                    .truncatingRemainder(
-                        dividingBy: duration
-                    )
-
-                let angle = elapsed / duration * 360
-
-                sweepContent(size: size)
-                    .rotationEffect(.degrees(angle))
-            }
-        }
-    }
-
-    private func sweepContent(
-        size: CGFloat
-    ) -> some View {
-        ZStack {
-            Circle()
-                .fill(
-                    AngularGradient(
-                        gradient: Gradient(stops: [
-                            .init(
-                                color: .clear,
-                                location: 0
-                            ),
-                            .init(
-                                color: .clear,
-                                location: 0.72
-                            ),
-                            .init(
-                                color: .teal.opacity(0.05),
-                                location: 0.80
-                            ),
-                            .init(
-                                color: .teal.opacity(0.35),
-                                location: 1
-                            )
-                        ]),
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(360)
-                    )
-                )
-
-            Rectangle()
-                .fill(Color.teal.opacity(0.8))
-                .frame(
-                    width: size / 2,
-                    height: 2
-                )
-                .offset(x: size / 4)
-        }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 
     // MARK: - Current User
 
@@ -317,7 +252,10 @@ struct RadarView: View {
         center: CGPoint,
         size: CGFloat
     ) -> CGPoint {
-        let angle = stableAngle(for: user.id)
+
+        let angle = stableAngle(
+            for: user.profile.id
+        )
 
         let maximumRadius = max(
             0,
@@ -327,13 +265,17 @@ struct RadarView: View {
         let radius: CGFloat
 
         switch user.proximity {
+
         case .immediate:
+
             radius = maximumRadius * 0.45
 
         case .near:
+
             radius = maximumRadius * 0.72
 
         case .far:
+
             radius = maximumRadius
         }
 

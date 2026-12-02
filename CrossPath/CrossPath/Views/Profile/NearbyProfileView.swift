@@ -20,8 +20,11 @@ struct NearbyProfileView: View {
     // MARK: - Computed Properties
 
     private var currentUser: NearbyUser {
+
         viewModel.nearbyUsers.first {
-            $0.id == user.id
+
+            $0.profile.id == user.profile.id
+
         } ?? user
     }
 
@@ -31,6 +34,13 @@ struct NearbyProfileView: View {
 
     private var matchResult: MatchResult {
         viewModel.matchResult(for: currentUser)
+    }
+    
+    private var intelligentMatch: IntelligentMatchResult? {
+
+        viewModel.intelligentMatch(
+            for: currentUser
+        )
     }
     
     private var isFavourite: Bool {
@@ -48,6 +58,8 @@ struct NearbyProfileView: View {
             availabilitySection
 
             matchSection
+            
+            whyYouMatchSection
 
             aboutSection
 
@@ -148,8 +160,10 @@ struct NearbyProfileView: View {
     }
 
     private var isNearby: Bool {
+
         viewModel.nearbyUsers.contains {
-            $0.id == user.id
+
+            $0.profile.id == user.profile.id
         }
     }
 
@@ -230,8 +244,17 @@ struct NearbyProfileView: View {
     // MARK: - Match
 
     private var matchSection: some View {
+
         Section("Compatibility") {
-            MatchBreakdownView(result: matchResult)
+
+            MatchBreakdownView(
+                result: intelligentMatch?
+                    .hybridResult.ruleBasedResult
+                    ?? matchResult,
+
+                hybridResult: intelligentMatch?
+                    .hybridResult
+            )
         }
     }
 
@@ -277,6 +300,32 @@ struct NearbyProfileView: View {
                         systemImage: intent.icon
                     )
                 }
+            }
+        }
+    }
+    
+    
+    // MARK: - Why You Match
+
+    @ViewBuilder
+    private var whyYouMatchSection: some View {
+
+        if let intelligentMatch,
+
+           !intelligentMatch.explanation.explanations.isEmpty {
+
+            Section {
+
+                MatchExplanationView(
+                    result: intelligentMatch.explanation
+                )
+
+            } header: {
+
+                Label(
+                    "Why You Match",
+                    systemImage: "sparkles"
+                )
             }
         }
     }

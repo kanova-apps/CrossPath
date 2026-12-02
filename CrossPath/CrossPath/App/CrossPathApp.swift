@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import UIKit
+import Combine
 
 @main
 struct CrossPathApp: App {
@@ -28,15 +30,11 @@ struct CrossPathApp: App {
 
                     case .active:
 
-                        viewModel.validateDiscoverySession()
-
-                        viewModel.refreshEncounters()
+                        viewModel.handleApplicationDidBecomeActive()
 
                     case .background:
 
-                        viewModel.persistEncounters()
-
-                        viewModel.persistFavourites()
+                        viewModel.handleApplicationDidEnterBackground()
 
                     case .inactive:
 
@@ -46,6 +44,14 @@ struct CrossPathApp: App {
 
                         break
                     }
+                }
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: UIApplication.didReceiveMemoryWarningNotification
+                    )
+                ) { _ in
+
+                    viewModel.handleMemoryWarning()
                 }
         }
     }
