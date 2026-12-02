@@ -1,0 +1,283 @@
+//
+//  NearbyProfileView.swift
+//  CrossPath
+//
+//  Created by Obyadur Rahman - EXT on 2026-12-01.
+//
+
+import SwiftUI
+
+struct NearbyProfileView: View {
+
+    @EnvironmentObject
+    private var viewModel: DiscoveryViewModel
+
+    @Environment(\.dismiss)
+    private var dismiss
+
+    let user: NearbyUser
+
+    // MARK: - Computed Properties
+
+    private var currentUser: NearbyUser {
+        viewModel.nearbyUsers.first {
+            $0.id == user.id
+        } ?? user
+    }
+
+    private var profile: UserProfile {
+        currentUser.profile
+    }
+
+    private var matchResult: MatchResult {
+        viewModel.matchResult(for: currentUser)
+    }
+    
+    private var isFavourite: Bool {
+        viewModel.isFavourite(profile.id)
+    }
+
+    // MARK: - Body
+
+    var body: some View {
+
+        List {
+
+            profileSection
+
+            availabilitySection
+
+            matchSection
+
+            aboutSection
+
+            interestsSection
+
+            intentsSection
+        }
+        .navigationTitle("Nearby Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+
+            ToolbarItem(placement: .topBarLeading) {
+
+                FavouriteButton(
+                    isFavourite: isFavourite
+                ) {
+
+                    viewModel.toggleFavourite(currentUser)
+                }
+            }
+
+            ToolbarItemGroup(placement: .topBarTrailing) {
+
+                ProfileSafetyMenu(profile: profile)
+
+                Button("Done") {
+
+                    dismiss()
+                }
+            }
+        }
+        .onChange(of: viewModel.isBlocked(profile.id)) { _, isBlocked in
+
+            if isBlocked {
+
+                dismiss()
+            }
+        }
+    }
+
+    // MARK: - Profile
+
+    private var profileSection: some View {
+        Section {
+            VStack(spacing: 10) {
+                Text(
+                    profile.initials.isEmpty
+                        ? "?"
+                        : profile.initials
+                )
+                .font(.largeTitle.bold())
+                .foregroundStyle(.white)
+                .frame(width: 100, height: 100)
+                .background(
+                    LinearGradient(
+                        colors: [.teal, .blue],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .clipShape(Circle())
+
+                Text(profile.name)
+                    .font(.title2.bold())
+
+                if !profile.profession.isEmpty {
+                    Text(profile.profession)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                proximityView
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical)
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    // MARK: - Proximity
+
+    private var proximityView: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(proximityColor)
+                .frame(width: 7, height: 7)
+
+            Text(proximityTitle)
+                .font(.caption.weight(.medium))
+        }
+        .foregroundStyle(proximityColor)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            proximityColor.opacity(0.1),
+            in: Capsule()
+        )
+    }
+
+    private var isNearby: Bool {
+        viewModel.nearbyUsers.contains {
+            $0.id == user.id
+        }
+    }
+
+    private var proximityTitle: String {
+        isNearby
+            ? currentUser.proximity.title
+            : "No longer detected"
+    }
+
+    private var proximityColor: Color {
+        guard isNearby else {
+            return .secondary
+        }
+
+        switch currentUser.proximity {
+        case .immediate:
+            return .teal
+
+        case .near:
+            return .blue
+
+        case .far:
+            return .orange
+        }
+    }
+
+    // MARK: - Availability
+
+    private var availabilitySection: some View {
+        Section("Availability") {
+            if isNearby {
+                TimelineView(
+                    .periodic(from: .now, by: 1)
+                ) { _ in
+                    let availability =
+                        profile.currentAvailability
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        AvailabilityBadge(
+                            availability: availability
+                        )
+
+                        if !availability.effectiveMessage.isEmpty {
+                            Text(availability.effectiveMessage)
+                                .font(.subheadline)
+                        }
+
+                        if let expiresAt = availability.expiresAt,
+                           !availability.isExpired {
+
+                            HStack(spacing: 5) {
+                                Image(systemName: "clock")
+
+                                Text("Expires at")
+
+                                Text(expiresAt, style: .time)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: .leading
+                    )
+                }
+            } else {
+                Label(
+                    "Current availability is unknown.",
+                    systemImage: "person.crop.circle.badge.questionmark"
+                )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: - Match
+
+    private var matchSection: some View {
+        Section("Compatibility") {
+            MatchBreakdownView(result: matchResult)
+        }
+    }
+
+    // MARK: - About
+
+    @ViewBuilder
+    private var aboutSection: some View {
+        if !profile.bio.isEmpty {
+            Section("About") {
+                Text(profile.bio)
+            }
+        }
+    }
+
+    // MARK: - Interests
+
+    @ViewBuilder
+    private var interestsSection: some View {
+        if !profile.interests.isEmpty {
+            Section("Interests") {
+                ForEach(
+                    profile.interests,
+                    id: \.self
+                ) { interest in
+                    Label(
+                        interest,
+                        systemImage: "star"
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Connection Intents
+
+    @ViewBuilder
+    private var intentsSection: some View {
+        if !profile.intents.isEmpty {
+            Section("Looking For") {
+                ForEach(profile.intents) { intent in
+                    Label(
+                        intent.title,
+                        systemImage: intent.icon
+                    )
+                }
+            }
+        }
+    }
+}
