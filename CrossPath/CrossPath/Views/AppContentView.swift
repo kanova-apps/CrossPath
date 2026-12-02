@@ -18,6 +18,7 @@ struct AppContentView: View {
 
         case discover
         case encounters
+        case connections
         case favourites
         case profile
     }
@@ -51,6 +52,13 @@ struct AppContentView: View {
                 )
             }
             .tag(Tab.encounters)
+
+            if viewModel.connectionsEnabled {
+                NavigationStack { ConnectionsView() }
+                    .tabItem { Label("Connections", systemImage: "person.2") }
+                    .badge(viewModel.connectionSnapshot.incoming.count)
+                    .tag(Tab.connections)
+            }
 
             NavigationStack {
 

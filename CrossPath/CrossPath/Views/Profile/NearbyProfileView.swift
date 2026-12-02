@@ -138,6 +138,10 @@ struct NearbyProfileView: View {
                 }
 
                 proximityView
+
+                if viewModel.connectionsEnabled {
+                    ConnectionProfileActions(profile: profile)
+                }
                 
                 if isNearby,
 

@@ -33,10 +33,13 @@ nonisolated struct BluetoothProfilePayload: Codable, Sendable {
     let networkingGoals: [NetworkingGoal]?
     let networkingOfferings: [NetworkingOffering]?
 
+    let eventPresence: EventPresence?
+
     // MARK: - Coding Keys
 
     enum CodingKeys: String, CodingKey {
 
+        case eventPresence = "e"
         case version = "v"
         case id = "i"
         case name = "n"
@@ -74,6 +77,7 @@ nonisolated struct BluetoothProfilePayload: Codable, Sendable {
         intents = profile.intents
 
         availability = profile.availability
+        eventPresence = profile.eventPresence
 
         let goals = NetworkingSelectionPolicy.normalizeGoals(
             profile.networkingGoals
@@ -111,7 +115,8 @@ nonisolated struct BluetoothProfilePayload: Codable, Sendable {
                 NetworkingSelectionPolicy.normalizeOfferings(
                     networkingOfferings ?? []
                 ),
-            availability: availability
+            availability: availability,
+            eventPresence: eventPresence
         )
     }
 }

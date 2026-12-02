@@ -9,6 +9,8 @@ nonisolated struct ConnectionStorageState: Codable, Equatable, Sendable {
     var pendingMessages: [PendingConnectionMessage] = []
     // Full messages allow exact duplicate comparison, not merely UUID comparison.
     var processedMessages: [ConnectionMessage] = []
+    // Optional for backward-compatible decoding of version 1 stores.
+    var confirmedDecisions: [UUID: ConnectionMessageType]? = nil
 
     init(localProfileID: UUID) {
         version = Self.currentVersion
@@ -32,6 +34,9 @@ nonisolated struct ConnectionStorageState: Codable, Equatable, Sendable {
             $0.attemptCount >= 0 && $0.attemptCount <= 1 + ConnectionPolicy.maximumDeliveryRetries &&
             $0.expiresAt > $0.queuedAt
         } &&
+        (confirmedDecisions ?? [:]).allSatisfy { id, type in
+            requests.contains { $0.id == id } && [.accept, .decline, .cancel].contains(type)
+        } &&
         processedMessages.allSatisfy { $0.isValid && $0.recipientID == localProfileID }
     }
 
@@ -48,6 +53,7 @@ nonisolated struct ConnectionStorageState: Codable, Equatable, Sendable {
             $0.status.isTerminal && !protectedIDs.contains($0.id) &&
             date.timeIntervalSince($0.updatedAt) >= ConnectionPolicy.requestRetentionInterval
         }
+        confirmedDecisions = confirmedDecisions?.filter { entry in requests.contains { $0.id == entry.key } }
         // Replay retention is bounded; the service must also validate request state and message age.
         processedMessages.removeAll {
             date.timeIntervalSince($0.createdAt) >= ConnectionPolicy.processedMessageRetentionInterval

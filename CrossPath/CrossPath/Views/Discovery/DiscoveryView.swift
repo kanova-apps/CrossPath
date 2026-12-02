@@ -30,6 +30,14 @@ struct DiscoveryView: View {
         ScrollView {
             VStack(spacing: 16) {
 
+                NavigationLink {
+                    EventModeView().environmentObject(viewModel)
+                } label: {
+                    Label(viewModel.activeEvent?.name ?? "Event Networking", systemImage: "calendar.badge.plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+
                 discoveryControlSection
 
                 if viewModel.profileCompletion.score < 80 {
@@ -103,6 +111,7 @@ struct DiscoveryView: View {
                     return
                 }
 
+                viewModel.validateEvent()
                 viewModel.refreshAvailabilityFilters()
             }
         }

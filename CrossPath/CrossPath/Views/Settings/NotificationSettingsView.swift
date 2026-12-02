@@ -1,0 +1,29 @@
+import SwiftUI
+
+struct NotificationSettingsView: View {
+    @ObservedObject var service: SmartNotificationService
+    var body: some View {
+        Form {
+            Section("Permission") {
+                Text(service.authorization)
+                Button("Allow notifications") { Task { await service.requestPermission() } }
+                Toggle("Enable notifications", isOn: $service.preferences.enabled)
+            }
+            Section("Smart alerts") {
+                Toggle("High compatibility matches", isOn: $service.preferences.matches)
+                Stepper("Minimum score: \(service.preferences.minimumScore)%", value: $service.preferences.minimumScore, in: 60...100, step: 5)
+                Toggle("Networking opportunities", isOn: $service.preferences.goals)
+                Toggle("Incoming connection requests", isOn: $service.preferences.requests)
+                Picker("Repeat cooldown", selection: $service.preferences.cooldownMinutes) {
+                    Text("30 minutes").tag(30)
+                    Text("1 hour").tag(60)
+                    Text("6 hours").tag(360)
+                    Text("24 hours").tag(1440)
+                }
+            }.disabled(!service.preferences.enabled)
+            Section { Text("Alerts are generated only while CrossPath processes discovery or connection events. Notification text does not include profile details.").font(.footnote) }
+        }
+        .navigationTitle("Notifications")
+        .task { await service.refreshAuthorization() }
+    }
+}

@@ -32,6 +32,19 @@ struct ProfileView: View {
 
             avatarSection
 
+            Section("Networking Card") {
+                NavigationLink("My Card & QR Scanner") { NetworkingCardView() }
+            }
+
+            Section("Preferences") {
+                NavigationLink("Privacy & Security") { PrivacySettingsView() }
+                NavigationLink("Notification Settings") { NotificationSettingsView(service: viewModel.smartNotifications) }
+            }
+
+            Section("Insights") {
+                NavigationLink("Networking Insights") { NetworkingInsightsView(store: viewModel.networkingActivity) }
+            }
+
             profileCompletionSection
 
             availabilitySection

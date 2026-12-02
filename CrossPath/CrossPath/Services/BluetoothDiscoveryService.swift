@@ -70,6 +70,9 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // Experimental connection transport (Debug builds only).
     private let connectionSubject = PassthroughSubject<ReceivedConnectionMessage, Never>()
     private let connectionWireCodec = BluetoothConnectionWireCodec()
+    private let connectionSecurity = BluetoothConnectionSecurity()
+    // Fail closed until the owning view model supplies its block policy.
+    var isConnectionPeerBlocked: (UUID) -> Bool = { _ in true }
     private let connectionFramer = BluetoothMessageFramer()
     private let connectionAssembler = BluetoothMessageAssembler()
     private let connectionPeers = BluetoothPeerRegistry()
@@ -78,6 +81,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     private var nextTransferID: UInt16 = 0
     private struct ConnectionWrite {
         let token: UUID
+        let recipientID: UUID
         let characteristic: CBCharacteristic
         let frames: [Data]
         var index: Int
@@ -1279,7 +1283,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
     }
 
     func canSendConnectionMessage(to profileID: UUID) -> Bool {
-        guard let (peer, _) = connectionTarget(for: profileID) else { return false }
+        guard !isConnectionPeerBlocked(profileID), let (peer, _) = connectionTarget(for: profileID) else { return false }
         return connectionWrites[peer.identifier] == nil
     }
 
@@ -1287,7 +1291,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         try Task.checkCancellation()
         guard Self.experimentalConnectionsEnabled, isDiscovering else { throw ConnectionTransportError.discoveryInactive }
         guard let localID = currentProfile?.id, message.senderID == localID,
-              message.isValid, !message.isExpired() else { throw ConnectionTransportError.invalidMessage }
+              message.isValid, !message.isExpired(), !isConnectionPeerBlocked(message.recipientID) else { throw ConnectionTransportError.invalidMessage }
         guard let (peer, characteristic) = connectionTarget(for: message.recipientID) else {
             throw ConnectionTransportError.peerUnavailable
         }
@@ -1296,7 +1300,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         let handshake = BluetoothPeerHandshake(profileID: localID, recipientID: message.recipientID)
         let maxSize = peer.maximumWriteValueLength(for: .withResponse)
         let first = try connectionWireCodec.encode(.handshake(handshake))
-        let second = try connectionWireCodec.encode(.message(message))
+        let second = try connectionSecurity.encode(message, localProfileID: localID)
         nextTransferID &+= 1
         let a = try connectionFramer.frames(for: first, transferID: nextTransferID, maximumFrameSize: maxSize)
         nextTransferID &+= 1
@@ -1310,7 +1314,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
                     do { try await Task.sleep(for: .seconds(ConnectionPolicy.deliveryTimeout)) } catch { return }
                     self?.abortConnectionWrite(id, token: token, error: ConnectionTransportError.deliveryTimeout)
                 }
-                connectionWrites[id] = ConnectionWrite(token: token, characteristic: characteristic,
+                connectionWrites[id] = ConnectionWrite(token: token, recipientID: message.recipientID, characteristic: characteristic,
                     frames: frames, index: 0, continuation: continuation, timeout: timeout)
                 peer.writeValue(frames[0], for: characteristic, type: .withResponse)
             }
@@ -1339,6 +1343,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         let id = peripheral.identifier
         guard isTrackedPeripheral(peripheral), var write = connectionWrites[id],
               write.characteristic === characteristic else { return }
+        if isConnectionPeerBlocked(write.recipientID) { abortConnectionWrite(id, token: write.token, error: ConnectionTransportError.cancelled); return }
         if let error { abortConnectionWrite(id, token: write.token, error: error); return }
         write.index += 1
         guard write.index < write.frames.count else { finishConnectionWrite(id); return }
@@ -1358,22 +1363,31 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         let session = BluetoothPeerSessionID(transportID: first.central.identifier, role: .remoteCentral)
         do {
             if let complete = try connectionAssembler.receive(data, from: session.transportID) {
+                if complete.first == ConnectionSignatureService.wireTag {
+                    connectionPeers.prune()
+                    guard let sender = connectionPeers.profileID(for: session),
+                          !isConnectionPeerBlocked(sender), connectionTarget(for: sender) != nil else {
+                        throw ConnectionTransportError.identityMismatch
+                    }
+                    let message = try connectionSecurity.verify(complete, expectedSender: sender, localProfileID: localID)
+                    let received = try connectionPeers.validate(message, from: session, localProfileID: localID)
+                    try connectionSecurity.pinVerifiedKey(from: complete, sender: sender, localProfileID: localID)
+                    peripheral.respond(to: first, withResult: .success)
+                    connectionSubject.send(received)
+                    return
+                }
                 switch try connectionWireCodec.decode(complete) {
                 case .handshake(let handshake):
                     guard handshake.isAddressed(to: localID),
+                          !isConnectionPeerBlocked(handshake.profileID),
                           connectionTarget(for: handshake.profileID) != nil,
                           connectionPeers.associate(sessionID: session, profileID: handshake.profileID,
                             localProfileID: localID, supportsConnectionMessages: true) else {
                         throw ConnectionTransportError.identityMismatch
                     }
-                case .message(let message):
-                    connectionPeers.prune()
-                    guard connectionTarget(for: message.senderID) != nil else { throw ConnectionTransportError.peerUnavailable }
-                    let received = try connectionPeers.validate(message, from: session, localProfileID: localID)
-                    // ATT success is not a durable application acknowledgment.
-                    peripheral.respond(to: first, withResult: .success)
-                    connectionSubject.send(received)
-                    return
+                case .message:
+                    // Never accept legacy unsigned connection messages.
+                    throw ConnectionTransportError.invalidMessage
                 }
             }
             peripheral.respond(to: first, withResult: .success)

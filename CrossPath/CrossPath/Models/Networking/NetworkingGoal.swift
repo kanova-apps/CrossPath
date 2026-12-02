@@ -63,7 +63,7 @@ nonisolated enum NetworkingGoal:
 }
 
 
-extension NetworkingGoal {
+nonisolated extension NetworkingGoal {
 
     var category: NetworkingGoalCategory {
 
@@ -113,7 +113,7 @@ extension NetworkingGoal {
     }
 }
 
-extension NetworkingGoal {
+nonisolated extension NetworkingGoal {
 
     var title: String {
 
@@ -191,7 +191,7 @@ extension NetworkingGoal {
     }
 }
 
-extension NetworkingGoal {
+nonisolated extension NetworkingGoal {
 
     var icon: String {
 
@@ -269,7 +269,7 @@ extension NetworkingGoal {
     }
 }
 
-extension NetworkingGoal {
+nonisolated extension NetworkingGoal {
 
     static func goals(
         in category: NetworkingGoalCategory

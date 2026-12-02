@@ -39,6 +39,9 @@ nonisolated struct UserProfile:
 
     var availability: UserAvailability? = nil
 
+    // Transient discovery metadata; intentionally excluded from persisted Codable profile.
+    var eventPresence: EventPresence? = nil
+
     // MARK: - Computed Properties
 
     var initials: String {
@@ -89,7 +92,7 @@ nonisolated struct UserProfile:
 
 // MARK: - Codable
 
-extension UserProfile {
+nonisolated extension UserProfile {
 
     private enum CodingKeys: String, CodingKey {
 

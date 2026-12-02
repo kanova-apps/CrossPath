@@ -64,7 +64,7 @@ nonisolated enum NetworkingOffering:
 
 // MARK: - Category
 
-extension NetworkingOffering {
+nonisolated extension NetworkingOffering {
 
     var category: NetworkingGoalCategory {
 
@@ -116,7 +116,7 @@ extension NetworkingOffering {
 
 // MARK: - Display Title
 
-extension NetworkingOffering {
+nonisolated extension NetworkingOffering {
 
     var title: String {
 
@@ -196,7 +196,7 @@ extension NetworkingOffering {
 
 // MARK: - SF Symbols
 
-extension NetworkingOffering {
+nonisolated extension NetworkingOffering {
 
     var icon: String {
 
@@ -276,7 +276,7 @@ extension NetworkingOffering {
 
 // MARK: - Category Retrieval
 
-extension NetworkingOffering {
+nonisolated extension NetworkingOffering {
 
     static func offerings(
         in category: NetworkingGoalCategory

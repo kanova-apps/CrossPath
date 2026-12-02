@@ -124,9 +124,9 @@ nonisolated struct BluetoothProfileCodec: Sendable {
 
 // MARK: - Private Helpers
 
-private extension BluetoothProfileCodec {
+nonisolated private extension BluetoothProfileCodec {
 
-    struct VersionHeader: Decodable {
+    nonisolated struct VersionHeader: Decodable {
 
         let version: Int
 

@@ -50,7 +50,7 @@ nonisolated struct ConnectionMessage: Identifiable, Codable, Equatable, Sendable
 }
 
 // MARK: - Message Factories
-extension ConnectionMessage {
+nonisolated extension ConnectionMessage {
     static func request(from request: ConnectionRequest) -> ConnectionMessage {
         ConnectionMessage(requestID: request.id, type: .request, senderID: request.senderID,
                           recipientID: request.recipientID, createdAt: request.createdAt, expiresAt: request.expiresAt)

@@ -12,6 +12,106 @@ import CoreBluetooth
 @MainActor
 final class DiscoveryViewModel: ObservableObject {
 
+    @Published private(set) var privacyHidden = UserDefaults.standard.bool(forKey: "crosspath.privacy.hidden")
+    @Published private(set) var privacyAnalytics = !UserDefaults.standard.bool(forKey: "crosspath.privacy.analyticsDisabled")
+
+    func setPrivacyHidden(_ hidden: Bool) {
+        privacyHidden = hidden
+        UserDefaults.standard.set(hidden, forKey: "crosspath.privacy.hidden")
+        if hidden { stopDiscovery() }
+    }
+    func setPrivacyAnalytics(_ enabled: Bool) {
+        privacyAnalytics = enabled
+        UserDefaults.standard.set(!enabled, forKey: "crosspath.privacy.analyticsDisabled")
+    }
+    func clearPrivacyActivity() {
+        stopDiscovery()
+        endEvent()
+        clearEncounters()
+        networkingActivity.reset(profile.id)
+        clearEventHistory()
+    }
+
+    let networkingActivity = NetworkingActivityStore()
+
+    @Published private(set) var activeEvent: NetworkingEvent?
+    @Published private(set) var eventHistory: [EventSummary] = []
+    @Published private(set) var eventObjectives: [NetworkingGoal] = []
+    private var eventSeen: Set<UUID> = []
+    private var eventStrong: Set<UUID> = []
+    private var eventJoinedAt: Date?
+    private var eventExpiryTask: Task<Void, Never>?
+    private var eventOwner: UUID?
+    private var eventHistoryKey: String { "crosspath.event.history.\(profile.id.uuidString)" }
+
+    func loadEventHistory() {
+        eventHistory = (UserDefaults.standard.data(forKey: eventHistoryKey)
+            .flatMap { try? JSONDecoder().decode([EventSummary].self, from: $0) }) ?? []
+    }
+
+    private var discoveryProfile: UserProfile {
+        var copy = profile
+        copy.eventPresence = activeEvent.flatMap { $0.isValid() ? $0.presence : nil }
+        if copy.eventPresence != nil, !eventObjectives.isEmpty { copy.networkingGoals = eventObjectives }
+        return copy
+    }
+
+    func joinEvent(_ event: NetworkingEvent, objectives: [NetworkingGoal]) throws {
+        guard activeEvent == nil else { throw EventModeError.alreadyActive }
+        guard event.isValid() else { throw EventModeError.invalidInvitation }
+        var candidate = profile
+        candidate.eventPresence = event.presence
+        let goals = NetworkingSelectionPolicy.normalizeGoals(objectives)
+        if !goals.isEmpty { candidate.networkingGoals = goals }
+        guard discoveryService.validateProfile(candidate) == nil else { throw EventModeError.profileTooLarge }
+        loadEventHistory()
+        eventOwner = profile.id
+        eventJoinedAt = .now
+        eventSeen.removeAll(); eventStrong.removeAll()
+        eventObjectives = goals
+        activeEvent = event
+        discoveryService.updateProfile(discoveryProfile)
+        clearIntelligentMatching()
+        updateMatches(discoveryService.nearbyUsers)
+        eventExpiryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, event.endsAt.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            self?.validateEvent()
+        }
+    }
+
+    func validateEvent() {
+        if let event = activeEvent, event.endsAt <= .now || eventOwner != profile.id { endEvent() }
+    }
+
+    func endEvent() {
+        guard let event = activeEvent else { return }
+        eventExpiryTask?.cancel(); eventExpiryTask = nil
+        let joined = eventJoinedAt ?? event.startsAt
+        let end = min(Date.now, event.endsAt)
+        let count = connectionSnapshot.connected.filter {
+            eventSeen.contains($0.remoteProfileID) && $0.connectedAt >= joined && $0.connectedAt <= end
+        }.count
+        if eventOwner == profile.id {
+            eventHistory.insert(.init(event: event, endedAt: end, discoveredCount: eventSeen.count,
+                strongMatchCount: eventStrong.count, localConnectionCount: count), at: 0)
+            eventHistory = Array(eventHistory.prefix(50))
+            if let data = try? JSONEncoder().encode(eventHistory) { UserDefaults.standard.set(data, forKey: eventHistoryKey) }
+        }
+        activeEvent = nil; eventObjectives = []; eventOwner = nil; eventJoinedAt = nil
+        eventSeen.removeAll(); eventStrong.removeAll()
+        discoveryService.updateProfile(discoveryProfile)
+        clearIntelligentMatching()
+        updateMatches(discoveryService.nearbyUsers)
+    }
+
+    func clearEventHistory() {
+        eventHistory = []
+        UserDefaults.standard.removeObject(forKey: eventHistoryKey)
+    }
+
+    let smartNotifications = SmartNotificationService()
+
     // MARK: - Published State
 
     @Published var profile: UserProfile
@@ -47,6 +147,74 @@ final class DiscoveryViewModel: ObservableObject {
     @Published private(set) var nearbyOpportunities: [ConnectionOpportunity] = []
 
     @Published private(set) var isIntelligentMatching = false
+
+    @Published private(set) var connectionSnapshot: ConnectionManagementSnapshot = .empty
+    @Published private(set) var connectionSetupError: String?
+    private var connectionService: ConnectionRequestService?
+    private var connectionIdentity: UUID?
+    private var connectionSubscription: AnyCancellable?
+
+    var connectionsEnabled: Bool {
+        #if DEBUG
+        return discoveryService is any ConnectionTransportProtocol
+        #else
+        return false
+        #endif
+    }
+
+    func configureConnections() {
+        guard connectionsEnabled, profile.isValid,
+              let transport = discoveryService as? any ConnectionTransportProtocol else { return }
+        if connectionIdentity != profile.id {
+            connectionService?.stop()
+            connectionSubscription?.cancel()
+            connectionService = nil
+            connectionIdentity = nil
+            connectionSnapshot = .empty
+        }
+        if connectionService == nil {
+            do {
+                let store = try ConnectionPersistenceStore(localProfileID: profile.id)
+                let service = ConnectionRequestService(persistence: store, transport: transport,
+                    isBlocked: { [weak self] id in self?.isBlocked(id) ?? true },
+                    resolveProfile: { [weak self] id in
+                        self?.nearbyUsers.first { $0.profile.id == id }?.profile
+                    })
+                connectionService = service
+                connectionIdentity = profile.id
+                connectionSubscription = service.managementSnapshotPublisher.sink { [weak self] snapshot in
+                    guard let self else { return }
+                    let previous = Set(self.connectionSnapshot.incoming.map(\.id))
+                    self.connectionSnapshot = snapshot
+                    guard self.isApplicationActive else { return }
+                    for request in snapshot.incoming where !previous.contains(request.id) && !self.isBlocked(request.remoteProfile.id) {
+                        self.smartNotifications.notify(.request, localID: self.profile.id, subjectID: request.id)
+                    }
+                }
+                connectionSetupError = nil
+            } catch {
+                connectionSetupError = error.localizedDescription
+            }
+        }
+        if isApplicationActive { connectionService?.start() }
+    }
+
+    func connectionRelationship(for id: UUID) -> ConnectionRelationship {
+        guard connectionIdentity == profile.id else { return .unavailable }
+        return connectionService?.relationship(with: id) ?? .unavailable
+    }
+
+    func connect(to remote: UserProfile) {
+        performConnectionAction { _ = try $0.sendRequest(to: remote) }
+    }
+
+    func performConnectionAction(_ action: (ConnectionRequestService) throws -> Void) {
+        guard connectionIdentity == profile.id, let service = connectionService else {
+            errorMessage = connectionSetupError ?? "Connection service unavailable."
+            return
+        }
+        do { try action(service) } catch { errorMessage = error.localizedDescription }
+    }
 
     // MARK: - Dependencies
 
@@ -114,11 +282,18 @@ final class DiscoveryViewModel: ObservableObject {
 
         self.profile = self.profileStore.load()
 
+        if let bluetooth = self.discoveryService as? BluetoothDiscoveryService {
+            bluetooth.isConnectionPeerBlocked = { [weak self] id in
+                self?.blockedProfileService.isBlocked(id) ?? true
+            }
+        }
+
         bind()
 
         configureSessionService()
 
         cleanUpBlockedProfiles()
+        configureConnections()
     }
     
 
@@ -194,6 +369,8 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func startDiscovery() {
+        guard !privacyHidden else { errorMessage = "Profile is hidden. Enable discovery in Privacy & Security."; return }
+        validateEvent()
         guard !isDiscovering,
               !isStartingDiscovery else {
             return
@@ -215,7 +392,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         isStartingDiscovery = true
 
-        discoveryService.startDiscovery(profile: profile)
+        discoveryService.startDiscovery(profile: discoveryProfile)
     }
 
     func stopDiscovery() {
@@ -284,8 +461,9 @@ final class DiscoveryViewModel: ObservableObject {
 
     @discardableResult
     func saveProfile() -> Bool {
+        validateEvent()
 
-        if let message = discoveryService.validateProfile(profile) {
+        if let message = discoveryService.validateProfile(discoveryProfile) {
 
             errorMessage = message
 
@@ -299,7 +477,8 @@ final class DiscoveryViewModel: ObservableObject {
             return false
         }
 
-        discoveryService.updateProfile(profile)
+        configureConnections()
+        discoveryService.updateProfile(discoveryProfile)
 
         updateMatches(discoveryService.nearbyUsers)
 
@@ -332,7 +511,7 @@ final class DiscoveryViewModel: ObservableObject {
     ) -> MatchResult {
 
         matchCacheService.match(
-            currentUser: profile,
+            currentUser: discoveryProfile,
             nearbyUser: user.profile
         )
     }
@@ -547,8 +726,8 @@ final class DiscoveryViewModel: ObservableObject {
 
         let allowedUsers = blockedProfileService
             .filter(users)
-            .filter {
-                $0.profile.id != profile.id
+            .filter { user in
+                user.profile.id != profile.id && (activeEvent.map { event in user.profile.eventPresence?.matches(event) == true } ?? true)
             }
 
         // MARK: - Deduplicate Profiles
@@ -584,7 +763,7 @@ final class DiscoveryViewModel: ObservableObject {
             } else {
 
                 let result = matchCacheService.match(
-                    currentUser: profile,
+                    currentUser: discoveryProfile,
                     nearbyUser: user.profile
                 )
 
@@ -726,6 +905,10 @@ final class DiscoveryViewModel: ObservableObject {
             return false
         }
 
+        do { try connectionService?.enforceBlockedPeers() }
+        catch { errorMessage = error.localizedDescription }
+        connectionService?.refreshManagementSnapshot()
+
         // MARK: - Invalidate Matching
 
         matchCacheService.invalidate(
@@ -792,6 +975,8 @@ final class DiscoveryViewModel: ObservableObject {
 
             return false
         }
+
+        connectionService?.refreshManagementSnapshot()
 
         if discoveryService.isDiscovering {
 
@@ -864,7 +1049,7 @@ final class DiscoveryViewModel: ObservableObject {
               ),
 
               result.currentSignature ==
-                  ProfileMatchingSignature(profile: profile),
+                  ProfileMatchingSignature(profile: discoveryProfile),
 
               result.nearbySignature ==
                   ProfileMatchingSignature(
@@ -904,7 +1089,7 @@ final class DiscoveryViewModel: ObservableObject {
     ) {
 
         let currentSignature =
-            ProfileMatchingSignature(profile: profile)
+            ProfileMatchingSignature(profile: discoveryProfile)
 
         var validMatches:
             [UUID: IntelligentMatchResult] = [:]
@@ -962,6 +1147,12 @@ final class DiscoveryViewModel: ObservableObject {
                 second.profile.id.uuidString
         }
 
+        if activeEvent != nil {
+            for user in sortedUsers where eventSeen.count < 5000 || eventSeen.contains(user.profile.id) {
+                eventSeen.insert(user.profile.id)
+                if user.matchScore >= 75 { eventStrong.insert(user.profile.id) }
+            }
+        }
         let usersChanged = nearbyUsers != sortedUsers
 
         if usersChanged {
@@ -970,6 +1161,17 @@ final class DiscoveryViewModel: ObservableObject {
         }
 
         refreshFilteredUsers()
+
+        if updateHistory, isApplicationActive, isDiscovering, discoveryService.isDiscovering {
+            for user in sortedUsers where !isBlocked(user.profile.id) {
+                let result = intelligentMatch(for: user)
+                if privacyAnalytics { networkingActivity.record(owner: profile.id, profileID: user.profile.id, score: result?.score ?? user.matchScore, types: Set(result?.opportunities.map { $0.type.rawValue } ?? [])) }
+                smartNotifications.notify(.match, localID: profile.id, subjectID: user.profile.id, score: result?.score ?? user.matchScore)
+                if result?.hasGoalAlignment == true {
+                    smartNotifications.notify(.goal, localID: profile.id, subjectID: user.profile.id)
+                }
+            }
+        }
 
         guard updateHistory,
               usersChanged,
@@ -1003,7 +1205,7 @@ final class DiscoveryViewModel: ObservableObject {
         let profiles = nearbyUsers.map(\.profile)
 
         let signature = MatchingRequestSignature(
-            currentUser: profile,
+            currentUser: discoveryProfile,
             nearbyUsers: profiles
         )
 
@@ -1015,7 +1217,7 @@ final class DiscoveryViewModel: ObservableObject {
         lastMatchingRequestSignature = signature
 
         intelligentMatchingCoordinator.match(
-            currentUser: profile,
+            currentUser: discoveryProfile,
             nearbyUsers: profiles
         ) { [weak self] results in
 
@@ -1057,7 +1259,7 @@ final class DiscoveryViewModel: ObservableObject {
         }
 
         let currentSignature =
-            ProfileMatchingSignature(profile: profile)
+            ProfileMatchingSignature(profile: discoveryProfile)
 
         let activeUsers = profileDeduplicationService
             .deduplicate(
@@ -1119,7 +1321,7 @@ final class DiscoveryViewModel: ObservableObject {
 
                 updatedUser.matchScore =
                     matchCacheService.match(
-                        currentUser: profile,
+                        currentUser: discoveryProfile,
                         nearbyUser: user.profile
                     ).score
             }
@@ -1225,6 +1427,8 @@ final class DiscoveryViewModel: ObservableObject {
     func handleApplicationDidBecomeActive() {
 
         isApplicationActive = true
+        validateEvent()
+        configureConnections()
 
         validateDiscoverySession()
 
@@ -1244,6 +1448,7 @@ final class DiscoveryViewModel: ObservableObject {
     func handleApplicationDidEnterBackground() {
 
         isApplicationActive = false
+        connectionService?.stop()
 
         cancelIntelligentMatching()
 
@@ -1278,7 +1483,7 @@ final class DiscoveryViewModel: ObservableObject {
 
             updatedUser.matchScore =
                 matchCacheService.match(
-                    currentUser: profile,
+                    currentUser: discoveryProfile,
                     nearbyUser: user.profile
                 ).score
 

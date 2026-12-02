@@ -8,6 +8,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import UserNotifications
 
 @main
 struct CrossPathApp: App {
@@ -18,12 +19,15 @@ struct CrossPathApp: App {
     @StateObject
     private var viewModel = DiscoveryViewModel()
 
+    private let notificationDelegate = CrossPathNotificationDelegate()
+
     var body: some Scene {
 
         WindowGroup {
 
             AppContentView()
                 .environmentObject(viewModel)
+                .onAppear { UNUserNotificationCenter.current().delegate = notificationDelegate }
                 .onChange(of: scenePhase) { _, newPhase in
 
                     switch newPhase {
