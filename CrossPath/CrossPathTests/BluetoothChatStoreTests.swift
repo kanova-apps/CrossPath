@@ -58,4 +58,21 @@ final class BluetoothChatStoreTests: XCTestCase {
         XCTAssertThrowsError(try reopened.insert(m, in: c))
         XCTAssertEqual(reopened.unreadCount(in: c), 0)
     }
+    @MainActor func testPendingDeliveryExcludesReceivedAndDelivered() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let local = UUID()
+        var profile = UserProfile(); profile.name = "Peer"
+        let c = BluetoothChatConversation(connection: Connection(localProfileID: local, requestID: UUID(), profile: profile))
+        let store = try BluetoothChatStore(localProfileID: local, directory: directory)
+        let outgoing = BluetoothChatMessage(requestID: c.requestID, senderID: local, recipientID: profile.id, text: "Hello")
+        let incoming = BluetoothChatMessage(requestID: c.requestID, senderID: profile.id, recipientID: local, text: "Hi")
+        try store.insert(outgoing, in: c)
+        try store.insert(incoming, in: c)
+        XCTAssertEqual(store.pendingDeliveryEntries().map(\.id), [outgoing.id])
+        try store.updateStatus(.awaitingAcknowledgment, messageID: outgoing.id)
+        XCTAssertEqual(store.pendingDeliveryEntries().map(\.id), [outgoing.id])
+        try store.acknowledge(XCTUnwrap(outgoing.acknowledgment()))
+        XCTAssertTrue(store.pendingDeliveryEntries().isEmpty)
+    }
 }

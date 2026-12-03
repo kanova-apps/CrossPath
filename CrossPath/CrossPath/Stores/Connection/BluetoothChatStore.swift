@@ -60,6 +60,16 @@ final class BluetoothChatStore {
         }
     }
 
+    /// Only outgoing entries requiring delivery; no history scan per connection.
+    func pendingDeliveryEntries() -> [BluetoothChatEntry] {
+        snapshot.entries.filter {
+            $0.status == .queued || $0.status == .awaitingAcknowledgment
+        }.sorted {
+            if $0.message.createdAt == $1.message.createdAt { return $0.id.uuidString < $1.id.uuidString }
+            return $0.message.createdAt < $1.message.createdAt
+        }
+    }
+
     /// Caller must verify current connection, authenticated sender and block policy.
     /// Returns false for an identical replay; conflicting IDs are rejected.
     @discardableResult

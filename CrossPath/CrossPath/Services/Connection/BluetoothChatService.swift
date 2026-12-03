@@ -93,10 +93,16 @@ final class BluetoothChatService {
     func stop() { task?.cancel(); task = nil }
     func tick() {
         let now = ContinuousClock.now
-        for connection in connections() {
-            let peer = connection.remoteProfileID, request = connection.requestID
-            guard let c = conversation(peer, request) else { continue }
-            for entry in store.entries(in: c) where entry.status == .queued || entry.status == .awaitingAcknowledgment {
+        let pending = store.pendingDeliveryEntries()
+        guard !pending.isEmpty else { return }
+        let activeConnections = connections()
+        for entry in pending {
+            let peer = entry.message.recipientID
+            let request = entry.message.requestID
+            guard authorized(peer, request),
+                  let connection = activeConnections.first(where: {
+                      $0.localProfileID == localID && $0.remoteProfileID == peer && $0.requestID == request
+                  }), BluetoothChatConversation(connection: connection).contains(entry.message) else { continue }
                 let id = entry.id
                 guard deadlines[id].map({ $0 <= now }) ?? true else { continue }
                 do {
@@ -112,7 +118,6 @@ final class BluetoothChatService {
                     try send(entry.message)
                     return // one submission per tick, allowing the BLE queue to drain
                 } catch { report(error); return }
-            }
         }
     }
 }

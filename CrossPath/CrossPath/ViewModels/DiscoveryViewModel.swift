@@ -1666,11 +1666,8 @@ final class DiscoveryViewModel: ObservableObject {
         chatService?.stop()
         connectionService?.stop()
 
-        cancelIntelligentMatching()
-
-        persistEncounters()
-
-        persistFavourites()
+        // Discovery is foreground-only. Require explicit restart on return.
+        stopDiscovery()
     }
     
     func handleMemoryWarning() {
