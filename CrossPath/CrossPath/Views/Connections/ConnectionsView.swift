@@ -4,7 +4,7 @@ struct ConnectionsView: View {
     @EnvironmentObject private var viewModel: DiscoveryViewModel
     @State private var tab: Category = .incoming
     private enum Category: String, CaseIterable, Identifiable {
-        case incoming = "Incoming", sent = "Sent", connected = "Connected", history = "History"
+        case incoming = "Incoming", sent = "Sent", connected = "Connected", history = "History", chats = "Chats"
         var id: Self { self }
     }
     var body: some View {
@@ -19,7 +19,7 @@ struct ConnectionsView: View {
                 }
                 Picker("Category", selection: $tab) {
                     ForEach(Category.allCases) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented)
+                }.pickerStyle(.menu)
             }
             switch tab {
             case .incoming: requestSection(snapshot.incoming, incoming: true, empty: "No incoming requests")
@@ -34,6 +34,29 @@ struct ConnectionsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Text(connection.connectedAt, style: .date).font(.caption)
                     }
+                    }
+                    NavigationLink {
+                        BluetoothChatView(connection: connection)
+                    } label: {
+                        Label("Message \(connection.profile.name)", systemImage: "message")
+                    }
+                }
+            case .chats:
+                if snapshot.connected.isEmpty { Text("Connect with someone to start chatting.").foregroundStyle(.secondary) }
+                ForEach(snapshot.connected) { connection in
+                    NavigationLink {
+                        BluetoothChatView(connection: connection)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ConnectionPersonRow(profile: connection.profile)
+                            let unread = viewModel.unreadChatCount(peer: connection.remoteProfileID, request: connection.requestID)
+                            if unread > 0 { Text("\(unread) unread").font(.caption.bold()).foregroundStyle(.teal) }
+                            if let last = viewModel.chatEntries(peer: connection.remoteProfileID, request: connection.requestID).last {
+                                Text(last.message.text ?? "").lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Text("Start a conversation").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
             case .history:

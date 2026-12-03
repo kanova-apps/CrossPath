@@ -13,6 +13,85 @@ import UserNotifications
 @MainActor
 final class DiscoveryViewModel: ObservableObject {
 
+    @Published private(set) var chatRevision = 0
+    @Published private(set) var chatError: String?
+    private var chatService: BluetoothChatService?
+    private var chatIdentity: UUID?
+
+    private func chatAuthorized(_ peer: UUID, _ request: UUID) -> Bool {
+        isApplicationActive && NetworkingBuildConfiguration.encryptedConnectionsEnabled &&
+        contactConnection(peer)?.requestID == request
+    }
+    private func configureChat() {
+        guard !personalDataResetInProgress, connectionsEnabled, profile.isValid,
+              connectionIdentity == profile.id,
+              let bluetooth = discoveryService as? BluetoothDiscoveryService else { return }
+        if chatIdentity != profile.id {
+            chatService?.stop(); chatService = nil; chatIdentity = nil; activeChatRequest = nil
+        }
+        if chatService == nil {
+            do {
+                let store = try BluetoothChatStore(localProfileID: profile.id)
+                chatService = BluetoothChatService(localID: profile.id, store: store,
+                    connections: { [weak self] in self?.connectionSnapshot.connected ?? [] },
+                    authorized: { [weak self] peer, request in self?.chatAuthorized(peer, request) ?? false },
+                    ready: { [weak bluetooth] peer, request in bluetooth?.canSendChat(to: peer, requestID: request) ?? false },
+                    send: { [weak bluetooth] message in
+                        guard let bluetooth else { throw ConnectionTransportError.peerUnavailable }
+                        try bluetooth.sendChat(message)
+                    }, changed: { [weak self] in self?.chatRevision += 1 },
+                    report: { [weak self] error in self?.chatError = error.localizedDescription },
+                    incoming: { [weak self] message in
+                        guard let self else { return }
+                        if self.activeChatRequest == message.requestID {
+                            self.markChatRead(peer: message.senderID, request: message.requestID)
+                        } else {
+                            self.smartNotifications.notify(.chat, localID: self.profile.id, subjectID: message.id)
+                        }
+                    })
+                chatIdentity = profile.id
+                chatError = nil
+            } catch { chatError = error.localizedDescription }
+        }
+        if isApplicationActive { chatService?.start() }
+    }
+    private var activeChatRequest: UUID?
+    var unreadChatCount: Int {
+        connectionSnapshot.connected.reduce(0) { $0 + unreadChatCount(peer: $1.remoteProfileID, request: $1.requestID) }
+    }
+    func unreadChatCount(peer: UUID, request: UUID) -> Int {
+        guard chatIdentity == profile.id else { return 0 }
+        return chatService?.unreadCount(peer: peer, request: request) ?? 0
+    }
+    func markChatRead(peer: UUID, request: UUID) {
+        guard chatIdentity == profile.id else { return }
+        do { try chatService?.markRead(peer: peer, request: request) }
+        catch { chatError = error.localizedDescription }
+    }
+    func openChat(peer: UUID, request: UUID) {
+        activeChatRequest = request
+        markChatRead(peer: peer, request: request)
+    }
+    func closeChat(request: UUID) {
+        if activeChatRequest == request { activeChatRequest = nil }
+    }
+    func chatEntries(peer: UUID, request: UUID) -> [BluetoothChatEntry] {
+        guard chatIdentity == profile.id else { return [] }
+        return chatService?.entries(peer: peer, request: request) ?? []
+    }
+    func deleteChat(peer: UUID, request: UUID) throws {
+        guard chatIdentity == profile.id, let chatService else { throw ConnectionTransportError.peerUnavailable }
+        try chatService.deleteConversation(peer: peer, request: request)
+    }
+    func sendChatText(_ text: String, peer: UUID, request: UUID) throws {
+        guard chatIdentity == profile.id, let chatService else { throw ConnectionTransportError.peerUnavailable }
+        try chatService.enqueue(text, peer: peer, request: request)
+    }
+    func retryChat(_ id: UUID, peer: UUID, request: UUID) throws {
+        guard chatIdentity == profile.id, let chatService else { throw ConnectionTransportError.peerUnavailable }
+        try chatService.retry(id, peer: peer, request: request)
+    }
+
     @Published private(set) var contactRevision = 0
     private func contactKey(_ peer: UUID? = nil) -> String {
         "crosspath.contacts." + profile.id.uuidString + (peer.map { "." + $0.uuidString } ?? ".own")
@@ -72,6 +151,7 @@ final class DiscoveryViewModel: ObservableObject {
         let service = try PersonalDataService()
         service.beginReset()
         personalDataResetInProgress = true
+        chatService?.stop(); chatService = nil; chatIdentity = nil; activeChatRequest = nil
         cancellables.removeAll()
         sessionService.onSessionExpired = nil
         stopDiscovery()
@@ -306,6 +386,7 @@ final class DiscoveryViewModel: ObservableObject {
             }
         }
         if isApplicationActive { connectionService?.start() }
+        configureChat()
     }
 
     func connectionRelationship(for id: UUID) -> ConnectionRelationship {
@@ -392,6 +473,8 @@ final class DiscoveryViewModel: ObservableObject {
         self.profile = self.profileStore.load()
 
         if let bluetooth = self.discoveryService as? BluetoothDiscoveryService {
+            bluetooth.isChatAuthorized = { [weak self] peer, request in self?.chatAuthorized(peer, request) ?? false }
+            bluetooth.onChat = { [weak self] peer, message in self?.chatService?.receive(message, peer: peer) }
             bluetooth.onContact = { [weak self] peer, exchange in self?.receiveContact(exchange, from: peer) }
             bluetooth.isConnectionPeerBlocked = { [weak self] id in
                 self?.blockedProfileService.isBlocked(id) ?? true
@@ -1022,6 +1105,13 @@ final class DiscoveryViewModel: ObservableObject {
         }
 
         forgetContact(profile.id)
+        do {
+            if chatIdentity == self.profile.id, let chatService {
+                try chatService.deletePeer(profile.id)
+            } else {
+                try BluetoothChatStore(localProfileID: self.profile.id).deletePeer(profile.id)
+            }
+        } catch { chatError = "User blocked, but chat history could not be deleted."; errorMessage = chatError }
         do { try connectionService?.enforceBlockedPeers() }
         catch { errorMessage = error.localizedDescription }
         connectionService?.refreshManagementSnapshot()
@@ -1567,6 +1657,7 @@ final class DiscoveryViewModel: ObservableObject {
         guard !personalDataResetInProgress else { return }
 
         isApplicationActive = false
+        chatService?.stop()
         connectionService?.stop()
 
         cancelIntelligentMatching()

@@ -37,6 +37,7 @@ import Foundation
         let plaintext: Data?
         var connection: ConnectionMessage? = nil
         var contact: ContactExchange? = nil
+        var chat: BluetoothChatMessage? = nil
     }
 
     init(peer: UUID, transportID: UUID, coordinator: SecureSessionCoordinator,
@@ -77,6 +78,7 @@ import Foundation
             var plaintext: Data?
             var connection: ConnectionMessage?
             var contact: ContactExchange?
+            var chat: BluetoothChatMessage?
             switch packet.kind {
             case .hello:
                 guard !initiator, state == .idle else { throw Failure.invalidState }
@@ -114,8 +116,15 @@ import Foundation
                 let decoded = try coordinator.open(packet.payload, from: peer)
                 guard decoded.first == 0x44 else { throw Failure.invalidState }
                 contact = try ContactExchange.decode(Data(decoded.dropFirst()))
+            case .chat:
+                guard state == .established else { throw Failure.invalidState }
+                let decoded = try coordinator.open(packet.payload, from: peer)
+                guard decoded.first == 0x45 else { throw Failure.invalidState }
+                let message = try BluetoothChatMessage.decode(Data(decoded.dropFirst()))
+                guard message.senderID == peer else { throw Failure.invalidState }
+                chat = message
             }
-            return Incoming(replyFrames: reply, plaintext: plaintext, connection: connection, contact: contact)
+            return Incoming(replyFrames: reply, plaintext: plaintext, connection: connection, contact: contact, chat: chat)
         } catch { close(); throw error }
     }
     /// Caller must send all prior reply frames in order before calling this.
@@ -140,6 +149,13 @@ import Foundation
             guard state == .established else { throw Failure.invalidState }
             return try frames(.contact, coordinator.seal(Data([0x44]) + (try contact.encode()), for: peer))
         } catch { close(); throw error }
+    }
+    func sealChat(_ message: BluetoothChatMessage) throws -> [Data] {
+        try check()
+        guard state == .established, message.recipientID == peer else { throw Failure.invalidState }
+        let data = Data([0x45]) + (try message.encode())
+        do { return try frames(.chat, coordinator.seal(data, for: peer)) }
+        catch { close(); throw error }
     }
     func close() {
         guard state != .closed else { return }

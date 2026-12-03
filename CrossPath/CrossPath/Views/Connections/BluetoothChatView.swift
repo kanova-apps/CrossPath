@@ -1,0 +1,174 @@
+import SwiftUI
+
+struct BluetoothChatView: View {
+    @EnvironmentObject private var viewModel: DiscoveryViewModel
+    let connection: Connection
+    @State private var showContacts = false
+    @State private var confirmDelete = false
+    @State private var confirmBlock = false
+    @State private var draft = ""
+    @State private var actionError: String?
+    private var peer: UUID { connection.remoteProfileID }
+    private var request: UUID { connection.requestID }
+    private var authorized: Bool {
+        viewModel.connectionSnapshot.connected.contains {
+            $0.remoteProfileID == peer && $0.requestID == request && $0.localProfileID == connection.localProfileID
+        } && !viewModel.isBlocked(peer) && NetworkingBuildConfiguration.encryptedConnectionsEnabled
+    }
+    private var entries: [BluetoothChatEntry] {
+        viewModel.chatEntries(peer: peer, request: request)
+    }
+    private var validDraft: Bool {
+        let message = BluetoothChatMessage(requestID: request, senderID: connection.localProfileID, recipientID: peer, text: draft)
+        return (try? message.encode()) != nil
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            Label("Encrypted Bluetooth chat", systemImage: "lock.shield")
+                .font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+            Text(viewModel.isDiscovering ? "Discovery active · delivery requires a nearby peer" : "Discovery stopped · messages can queue until discovery resumes")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(8)
+            if !authorized {
+                ContentUnavailableView("Conversation unavailable", systemImage: "lock", description: Text("An accepted connection is required."))
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            if entries.isEmpty {
+                                Text("Say hello! Messages are delivered when both devices can communicate over Bluetooth.")
+                                    .font(.subheadline).foregroundStyle(.secondary).padding()
+                            }
+                            ForEach(entries) { entry in bubble(entry).id(entry.id) }
+                        }.padding()
+                    }
+                    .defaultScrollAnchor(.bottom)
+                    .onChange(of: entries.last?.id) { _, id in
+                        if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                    }
+                }
+                let card = viewModel.contactCard(for: peer)
+                if !card.isEmpty {
+                    HStack {
+                        Button { showContacts = true } label: {
+                            Label("Shared contact", systemImage: "person.crop.rectangle")
+                        }
+                        Spacer()
+                        if let url = card.smsURL {
+                            Link(destination: url) { Label("Text", systemImage: "message") }
+                        }
+                    }.font(.subheadline).padding(.horizontal).padding(.vertical, 8)
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    if let error = actionError ?? viewModel.chatError {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                    HStack(alignment: .bottom) {
+                        Button { showContacts = true } label: {
+                            Image(systemName: "plus.circle").font(.system(size: 26))
+                        }.accessibilityLabel("Share or view contact details")
+                        TextField("Message", text: $draft, axis: .vertical)
+                            .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                        Button(action: send) {
+                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                        }.disabled(!validDraft).accessibilityLabel("Send message")
+                    }
+                    Text("\(draft.utf8.count)/\(BluetoothChatMessage.maximumTextBytes) bytes")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    if !draft.isEmpty && !validDraft {
+                        Text("Message is empty or exceeds the encoded Bluetooth payload limit.").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }.padding()
+            }
+        }
+        .navigationTitle(connection.profile.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(.teal)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Delete local conversation", role: .destructive) { confirmDelete = true }
+                    Button("Block person", role: .destructive) { confirmBlock = true }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .disabled(!authorized)
+            }
+        }
+        .alert("Delete conversation?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) {
+                do { try viewModel.deleteChat(peer: peer, request: request); draft = ""; actionError = nil }
+                catch { actionError = error.localizedDescription }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Deletes local messages and queued retries. It does not delete the other person's copy or shared contact details.") }
+        .alert("Block this person?", isPresented: $confirmBlock) {
+            Button("Block", role: .destructive) {
+                if viewModel.blockProfile(connection.profile) { draft = ""; showContacts = false }
+                else { actionError = "Unable to block this person." }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Stops future communication and attempts to remove local chat and received contact details. Previously shared information cannot be recalled.") }
+        .sheet(isPresented: $showContacts) {
+            NavigationStack {
+                if authorized {
+                    ConnectedContactView(peer: peer)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showContacts = false }
+                            }
+                        }
+                } else {
+                    ContentUnavailableView("Connection unavailable", systemImage: "lock")
+                }
+            }
+        }
+        .onChange(of: authorized) { _, allowed in
+            if !allowed { showContacts = false; draft = "" }
+        }
+        .onAppear { viewModel.openChat(peer: peer, request: request) }
+        .onDisappear { viewModel.closeChat(request: request) }
+        .onChange(of: entries.last?.id) { _, _ in
+            viewModel.markChatRead(peer: peer, request: request)
+        }
+    }
+    private func send() {
+        guard authorized, validDraft else { return }
+        do {
+            try viewModel.sendChatText(draft, peer: peer, request: request)
+            draft = ""; actionError = nil
+        } catch { actionError = error.localizedDescription }
+    }
+    private func bubble(_ entry: BluetoothChatEntry) -> some View {
+        let outgoing = entry.message.senderID == connection.localProfileID
+        return HStack {
+            if outgoing { Spacer(minLength: 44) }
+            VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
+                Text(entry.message.text ?? "")
+                    .foregroundStyle(outgoing ? Color.white : Color.primary)
+                    .padding(12)
+                    .background(outgoing ? Color.teal : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    .textSelection(.enabled)
+                Text(entry.message.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2).foregroundStyle(.secondary)
+                if outgoing {
+                    Text(status(entry.status)).font(.caption2).foregroundStyle(.secondary)
+                    if entry.status == .failed {
+                        Button("Retry") {
+                            do { try viewModel.retryChat(entry.id, peer: peer, request: request); actionError = nil }
+                            catch { actionError = error.localizedDescription }
+                        }.font(.caption)
+                    }
+                }
+            }
+            if !outgoing { Spacer(minLength: 44) }
+        }
+    }
+    private func status(_ status: BluetoothChatDeliveryStatus) -> String {
+        switch status {
+        case .queued: "Queued"
+        case .awaitingAcknowledgment: "Awaiting delivery"
+        case .delivered: "Delivered"
+        case .failed: "Delivery unconfirmed"
+        case .received: "Received"
+        }
+    }
+}

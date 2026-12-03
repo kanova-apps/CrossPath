@@ -16,6 +16,7 @@ nonisolated struct ContactCard: Codable, Equatable, Sendable {
         return emailOK && linkedOK && Self.validPhone(phone) && Self.validPhone(whatsApp)
     }
     var emailURL: URL? { guard isValid, !email.isEmpty else { return nil }; var c = URLComponents(); c.scheme = "mailto"; c.path = email; return c.url }
+    var smsURL: URL? { isValid && !phone.isEmpty ? URL(string: "sms:" + phone) : nil }
     var phoneURL: URL? { isValid && !phone.isEmpty ? URL(string: "tel:" + phone) : nil }
     var linkedInURL: URL? { isValid && !linkedIn.isEmpty ? URL(string: "https://www.linkedin.com/in/" + linkedIn) : nil }
     var whatsAppURL: URL? { isValid && !whatsApp.isEmpty ? URL(string: "https://wa.me/" + whatsApp.dropFirst()) : nil }

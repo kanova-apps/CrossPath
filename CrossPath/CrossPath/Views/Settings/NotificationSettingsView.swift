@@ -14,6 +14,10 @@ struct NotificationSettingsView: View {
                 Stepper("Minimum score: \(service.preferences.minimumScore)%", value: $service.preferences.minimumScore, in: 60...100, step: 5)
                 Toggle("Networking opportunities", isOn: $service.preferences.goals)
                 Toggle("Incoming connection requests", isOn: $service.preferences.requests)
+                Toggle("Bluetooth chat messages", isOn: Binding(
+                    get: { service.preferences.chatMessages ?? false },
+                    set: { service.preferences.chatMessages = $0 }
+                ))
                 Picker("Repeat cooldown", selection: $service.preferences.cooldownMinutes) {
                     Text("30 minutes").tag(30)
                     Text("1 hour").tag(60)

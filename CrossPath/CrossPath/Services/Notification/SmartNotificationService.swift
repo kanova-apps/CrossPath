@@ -53,6 +53,7 @@ import UserNotifications
         case .match: guard p.matches, score >= p.minimumScore else { return }
         case .goal: guard p.goals else { return }
         case .request: guard p.requests else { return }
+        case .chat: guard p.chatMessages == true else { return }
         }
         let id = "crosspath.\(localID).\(type.rawValue).\(subjectID)"
         let interval = type == .request ? 30.0 * 86400 : Double(max(30, min(1440, p.cooldownMinutes))) * 60
@@ -62,6 +63,7 @@ import UserNotifications
         case .match: "New nearby match"
         case .goal: "Networking opportunity"
         case .request: "New connection request"
+        case .chat: "New private message"
         }
         content.body = "Open CrossPath to see details."
         content.sound = .default

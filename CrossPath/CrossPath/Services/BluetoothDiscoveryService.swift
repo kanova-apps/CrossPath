@@ -81,6 +81,9 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // Never infer authenticated identity from a legacy profile or BLE identifier.
     var onSecurePlaintext: ((UUID, Data) -> Void)?
     var onContact: ((UUID, ContactExchange) -> Void)?
+    // Fail closed until the chat service supplies a live accepted-connection policy.
+    var isChatAuthorized: (UUID, UUID) -> Bool = { _, _ in false }
+    var onChat: ((UUID, BluetoothChatMessage) -> Void)?
     
     private func makeVerifiedLink(peerID: UUID, transportID: UUID, initiator: Bool) -> SecureBluetoothLink? {
         guard let local = currentProfile?.id else { return nil }
@@ -110,6 +113,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             },
             onConnection: { [weak self] message in self?.receiveSecureConnection(message, peer: peerID) },
             onContact: { [weak self] contact in self?.receiveContact(contact, peer: peerID) },
+            onChat: { [weak self] message in self?.receiveChat(message, peer: peerID) },
             onFailure: { [weak self, weak peripheral] _ in
                 guard let self, let peripheral else { return }
                 self.disconnectPeripheral(peripheral)
@@ -1301,6 +1305,29 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         onContact?(peer, contact)
     }
     
+    func canSendChat(to peer: UUID, requestID: UUID) -> Bool {
+        isChatAuthorized(peer, requestID) && secureConnectionTarget(peer) != nil
+    }
+
+    // Successful return means queued, not delivered.
+    func sendChat(_ message: BluetoothChatMessage) throws {
+        guard message.isValid, message.senderID == currentProfile?.id,
+              isChatAuthorized(message.recipientID, message.requestID) else {
+            throw ConnectionTransportError.invalidMessage
+        }
+        guard let endpoint = secureConnectionTarget(message.recipientID) else {
+            throw ConnectionTransportError.peerUnavailable
+        }
+        try endpoint.sendChat(message)
+    }
+
+    private func receiveChat(_ message: BluetoothChatMessage, peer: UUID) {
+        guard NetworkingBuildConfiguration.encryptedConnectionsEnabled, isDiscovering,
+              message.isValid, message.senderID == peer, message.recipientID == currentProfile?.id,
+              !isConnectionPeerBlocked(peer), isChatAuthorized(peer, message.requestID) else { return }
+        onChat?(peer, message)
+    }
+
     private func secureConnectionTarget(_ peer: UUID) -> SecureBluetoothCentralEndpoint? {
         guard NetworkingBuildConfiguration.encryptedConnectionsEnabled, isDiscovering, !isConnectionPeerBlocked(peer) else { return nil }
         let candidates = secureCentralEndpoints.values.filter { $0.peerID == peer && !$0.isExpired }
@@ -1415,6 +1442,8 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
                 self?.receiveSecureConnection(message, peer: peer)
             }, onContact: { [weak self] peer, contact in
                 self?.receiveContact(contact, peer: peer)
+            }, onChat: { [weak self] peer, message in
+                self?.receiveChat(message, peer: peer)
             }) { _, _ in
                 // Only central-side authenticated profiles enter nearby discovery.
             }

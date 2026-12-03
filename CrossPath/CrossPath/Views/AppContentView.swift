@@ -56,7 +56,7 @@ struct AppContentView: View {
             if viewModel.connectionsEnabled {
                 NavigationStack { ConnectionsView() }
                     .tabItem { Label("Connections", systemImage: "person.2") }
-                    .badge(viewModel.connectionSnapshot.incoming.count)
+                    .badge(viewModel.connectionSnapshot.incoming.count + viewModel.unreadChatCount)
                     .tag(Tab.connections)
             }
 

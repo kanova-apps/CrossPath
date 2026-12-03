@@ -45,7 +45,8 @@ struct ConnectedContactView: View {
                     let card = model.contactCard(for: peer)
                     if card.isEmpty { Text("No contact details received yet.") }
                     if let url = card.emailURL { Link(card.email, destination: url) }
-                    if let url = card.phoneURL { Link(card.phone, destination: url) }
+                    if let url = card.phoneURL { Link(destination: url) { Label("Call " + card.phone, systemImage: "phone") } }
+                    if let url = card.smsURL { Link(destination: url) { Label("Text Message", systemImage: "message") } }
                     if let url = card.linkedInURL { Link("LinkedIn: " + card.linkedIn, destination: url) }
                     if let url = card.whatsAppURL { Link("WhatsApp: " + card.whatsApp, destination: url) }
                     if !card.isEmpty { Button("Forget received details", role: .destructive) { model.forgetContact(peer) } }
