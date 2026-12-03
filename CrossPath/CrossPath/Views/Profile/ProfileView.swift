@@ -59,6 +59,9 @@ struct ProfileView: View {
 
             safetySection
 
+            Section("Contact sharing") {
+                NavigationLink("My contact details") { ContactSettingsView() }
+            }
             privacySection
 
             bluetoothSharingSection

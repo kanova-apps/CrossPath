@@ -27,11 +27,13 @@ struct ConnectionsView: View {
             case .connected:
                 if snapshot.connected.isEmpty { Text("No connections yet").foregroundStyle(.secondary) }
                 ForEach(snapshot.connected) { connection in
+                    NavigationLink { ConnectedContactView(peer: connection.remoteProfileID) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         ConnectionPersonRow(profile: connection.profile)
                         Text("Connected locally · remote synchronization not guaranteed")
                             .font(.caption).foregroundStyle(.secondary)
                         Text(connection.connectedAt, style: .date).font(.caption)
+                    }
                     }
                 }
             case .history:

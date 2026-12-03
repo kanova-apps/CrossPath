@@ -36,6 +36,7 @@ import Foundation
         let replyFrames: [Data]
         let plaintext: Data?
         var connection: ConnectionMessage? = nil
+        var contact: ContactExchange? = nil
     }
 
     init(peer: UUID, transportID: UUID, coordinator: SecureSessionCoordinator,
@@ -75,6 +76,7 @@ import Foundation
             var reply: [Data] = []
             var plaintext: Data?
             var connection: ConnectionMessage?
+            var contact: ContactExchange?
             switch packet.kind {
             case .hello:
                 guard !initiator, state == .idle else { throw Failure.invalidState }
@@ -107,8 +109,13 @@ import Foundation
                 let message = try ConnectionMessageCodec().decode(Data(decoded.dropFirst()))
                 guard message.senderID == peer else { throw Failure.invalidState }
                 connection = message
+            case .contact:
+                guard state == .established else { throw Failure.invalidState }
+                let decoded = try coordinator.open(packet.payload, from: peer)
+                guard decoded.first == 0x44 else { throw Failure.invalidState }
+                contact = try ContactExchange.decode(Data(decoded.dropFirst()))
             }
-            return Incoming(replyFrames: reply, plaintext: plaintext, connection: connection)
+            return Incoming(replyFrames: reply, plaintext: plaintext, connection: connection, contact: contact)
         } catch { close(); throw error }
     }
     /// Caller must send all prior reply frames in order before calling this.
@@ -125,6 +132,13 @@ import Foundation
             guard state == .established, message.recipientID == peer else { throw Failure.invalidState }
             let data = Data([0x43]) + (try ConnectionMessageCodec().encode(message))
             return try frames(.connection, coordinator.seal(data, for: peer))
+        } catch { close(); throw error }
+    }
+    func sealContact(_ contact: ContactExchange) throws -> [Data] {
+        do {
+            try check()
+            guard state == .established else { throw Failure.invalidState }
+            return try frames(.contact, coordinator.seal(Data([0x44]) + (try contact.encode()), for: peer))
         } catch { close(); throw error }
     }
     func close() {

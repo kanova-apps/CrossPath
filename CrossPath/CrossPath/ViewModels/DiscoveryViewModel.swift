@@ -13,6 +13,49 @@ import UserNotifications
 @MainActor
 final class DiscoveryViewModel: ObservableObject {
 
+    @Published private(set) var contactRevision = 0
+    private func contactKey(_ peer: UUID? = nil) -> String {
+        "crosspath.contacts." + profile.id.uuidString + (peer.map { "." + $0.uuidString } ?? ".own")
+    }
+    func contactCard(for peer: UUID? = nil) -> ContactCard {
+        guard !personalDataResetInProgress, peer.map({ !blockedProfileService.isBlocked($0) }) ?? true,
+              let data = UserDefaults.standard.data(forKey: contactKey(peer)),
+              let card = try? JSONDecoder().decode(ContactCard.self, from: data), card.isValid else { return ContactCard() }
+        return card
+    }
+    func saveContactCard(_ card: ContactCard) throws {
+        guard !personalDataResetInProgress, profile.isValid, card.isValid else { throw CocoaError(.coderInvalidValue) }
+        UserDefaults.standard.set(try JSONEncoder().encode(card), forKey: contactKey())
+        contactRevision += 1
+    }
+    private func contactConnection(_ peer: UUID) -> Connection? {
+        guard !personalDataResetInProgress, !privacyHidden, !blockedProfileService.isBlocked(peer), connectionIdentity == profile.id else { return nil }
+        return connectionSnapshot.connected.first { $0.remoteProfileID == peer && $0.localProfileID == profile.id }
+    }
+    func shareContact(_ card: ContactCard, with peer: UUID) throws {
+        guard let connection = contactConnection(peer), let bluetooth = discoveryService as? BluetoothDiscoveryService else { throw ConnectionTransportError.peerUnavailable }
+        let own = contactCard()
+        guard card.isValid, !card.isEmpty,
+              card.email.isEmpty || card.email == own.email,
+              card.phone.isEmpty || card.phone == own.phone,
+              card.linkedIn.isEmpty || card.linkedIn == own.linkedIn,
+              card.whatsApp.isEmpty || card.whatsApp == own.whatsApp else { throw CocoaError(.coderInvalidValue) }
+        let exchange = ContactExchange(requestID: connection.requestID, card: card)
+        _ = try exchange.encode()
+        try bluetooth.sendContact(exchange, to: peer)
+    }
+    private func receiveContact(_ exchange: ContactExchange, from peer: UUID) {
+        guard let connection = contactConnection(peer), connection.requestID == exchange.requestID,
+              exchange.card.isValid, !exchange.card.isEmpty,
+              let data = try? JSONEncoder().encode(exchange.card) else { return }
+        UserDefaults.standard.set(data, forKey: contactKey(peer))
+        contactRevision += 1
+    }
+    func forgetContact(_ peer: UUID) {
+        UserDefaults.standard.removeObject(forKey: contactKey(peer))
+        contactRevision += 1
+    }
+
     @Published private(set) var personalDataResetInProgress = false
 
     @Published private(set) var personalDataResetCompleted = false
@@ -349,6 +392,7 @@ final class DiscoveryViewModel: ObservableObject {
         self.profile = self.profileStore.load()
 
         if let bluetooth = self.discoveryService as? BluetoothDiscoveryService {
+            bluetooth.onContact = { [weak self] peer, exchange in self?.receiveContact(exchange, from: peer) }
             bluetooth.isConnectionPeerBlocked = { [weak self] id in
                 self?.blockedProfileService.isBlocked(id) ?? true
             }
@@ -977,6 +1021,7 @@ final class DiscoveryViewModel: ObservableObject {
             return false
         }
 
+        forgetContact(profile.id)
         do { try connectionService?.enforceBlockedPeers() }
         catch { errorMessage = error.localizedDescription }
         connectionService?.refreshManagementSnapshot()

@@ -15,6 +15,7 @@ import Foundation
     private var sentInitialProfile = false
     private let onPlaintext: (Data) -> Void
     private let onConnection: (ConnectionMessage) -> Void
+    private let onContact: (ContactExchange) -> Void
     private let onFailure: (Error) -> Void
     private var queue: [Data] = []
     private var writing = false
@@ -25,10 +26,12 @@ import Foundation
     init(peripheral: CBPeripheral, characteristic: CBCharacteristic,
          link: SecureBluetoothLink, localProfileData: @escaping () -> Data?, onPlaintext: @escaping (Data) -> Void,
          onConnection: @escaping (ConnectionMessage) -> Void = { _ in },
+         onContact: @escaping (ContactExchange) -> Void = { _ in },
          onFailure: @escaping (Error) -> Void) {
         self.peripheral = peripheral; self.characteristic = characteristic
         self.localProfileData = localProfileData
         self.onConnection = onConnection
+        self.onContact = onContact
         self.link = link; self.onPlaintext = onPlaintext; self.onFailure = onFailure
     }
 
@@ -71,6 +74,7 @@ import Foundation
             }
             if let plaintext = result.plaintext { onPlaintext(plaintext) }
             if let message = result.connection { onConnection(message) }
+            if let contact = result.contact { onContact(contact) }
         } catch { fail(error) }
     }
 
@@ -90,6 +94,10 @@ import Foundation
     func sendConnection(_ message: ConnectionMessage) throws {
         guard canSendConnection else { throw Failure.invalidState }
         do { try enqueue(link.sealConnection(message)) } catch { fail(error); throw error }
+    }
+    func sendContact(_ contact: ContactExchange) throws {
+        guard canSendConnection else { throw Failure.invalidState }
+        do { try enqueue(link.sealContact(contact)) } catch { fail(error); throw error }
     }
     var peerID: UUID { link.peerID }
     var isExpired: Bool { link.isExpired }

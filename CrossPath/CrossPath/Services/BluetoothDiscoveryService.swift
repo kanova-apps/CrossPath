@@ -80,7 +80,8 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // Binding policy is deliberately supplied by the next integration step.
     // Never infer authenticated identity from a legacy profile or BLE identifier.
     var onSecurePlaintext: ((UUID, Data) -> Void)?
-
+    var onContact: ((UUID, ContactExchange) -> Void)?
+    
     private func makeVerifiedLink(peerID: UUID, transportID: UUID, initiator: Bool) -> SecureBluetoothLink? {
         guard let local = currentProfile?.id else { return nil }
         return SecureBluetoothPeerBinding.makeLink(local: local, peer: peerID, transportID: transportID,
@@ -108,6 +109,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
                 self.updateNearbyUser(profile: profile, peripheralID: peripheralID)
             },
             onConnection: { [weak self] message in self?.receiveSecureConnection(message, peer: peerID) },
+            onContact: { [weak self] contact in self?.receiveContact(contact, peer: peerID) },
             onFailure: { [weak self, weak peripheral] _ in
                 guard let self, let peripheral else { return }
                 self.disconnectPeripheral(peripheral)
@@ -1281,6 +1283,24 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
         return nil
     }
 
+    func sendContact(_ contact: ContactExchange, to peer: UUID) throws {
+        guard let endpoint = secureConnectionTarget(peer) else { throw ConnectionTransportError.peerUnavailable }
+        try endpoint.sendContact(contact)
+    }
+    
+    private func receiveContact(
+        _ contact: ContactExchange,
+        peer: UUID
+    ) {
+        guard NetworkingBuildConfiguration.encryptedConnectionsEnabled,
+              isDiscovering,
+              !isConnectionPeerBlocked(peer) else {
+            return
+        }
+
+        onContact?(peer, contact)
+    }
+    
     private func secureConnectionTarget(_ peer: UUID) -> SecureBluetoothCentralEndpoint? {
         guard NetworkingBuildConfiguration.encryptedConnectionsEnabled, isDiscovering, !isConnectionPeerBlocked(peer) else { return nil }
         let candidates = secureCentralEndpoints.values.filter { $0.peerID == peer && !$0.isExpired }
@@ -1393,6 +1413,8 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
             }
             securePeripheralEndpoint.receive(requests, manager: peripheral, localProfileData: { [weak self] in self?.profileData }, onConnection: { [weak self] peer, message in
                 self?.receiveSecureConnection(message, peer: peer)
+            }, onContact: { [weak self] peer, contact in
+                self?.receiveContact(contact, peer: peer)
             }) { _, _ in
                 // Only central-side authenticated profiles enter nearby discovery.
             }
