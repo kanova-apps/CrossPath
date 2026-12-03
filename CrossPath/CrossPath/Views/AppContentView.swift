@@ -16,6 +16,8 @@ struct AppContentView: View {
 
     @AppStorage(LegalAcceptanceStore.key) private var acceptedLegalVersion = 0
 
+    @Environment(\.scenePhase) private var scenePhase
+
     @State private var selectedTab: Tab = .discover
 
     private enum Tab: Hashable {
@@ -117,6 +119,10 @@ struct AppContentView: View {
 
                 selectedTab = .profile
             }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active, !Task.isCancelled else { return }
+            viewModel.prepareBluetoothForMainScreen()
         }
         .alert(
             "CrossPath",

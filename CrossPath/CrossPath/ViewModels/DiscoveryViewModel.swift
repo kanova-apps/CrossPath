@@ -348,6 +348,11 @@ final class DiscoveryViewModel: ObservableObject {
             discoveryService is any ConnectionTransportProtocol
     }
 
+    func prepareBluetoothForMainScreen() {
+        guard !personalDataResetInProgress, LegalAcceptanceStore().isAccepted else { return }
+        (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
+    }
+
     func configureConnections() {
         guard !personalDataResetInProgress, LegalAcceptanceStore().isAccepted else { return }
         guard connectionsEnabled, profile.isValid,

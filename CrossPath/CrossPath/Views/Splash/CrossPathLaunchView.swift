@@ -23,10 +23,6 @@ struct CrossPathLaunchView<Content: View>: View {
     var body: some View {
         ZStack {
 
-            content
-                .allowsHitTesting(!showSplash)
-                .accessibilityHidden(showSplash)
-
             if showSplash {
                 CrossPathSplashView {
                     showSplash = false
@@ -35,6 +31,8 @@ struct CrossPathLaunchView<Content: View>: View {
                     reduceMotion ? .identity : .opacity
                 )
                 .zIndex(1)
+            } else {
+                content
             }
         }
     }

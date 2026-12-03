@@ -57,9 +57,9 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
     // MARK: - Bluetooth Managers
 
-    private var centralManager: CBCentralManager!
+    private var centralManager: CBCentralManager?
 
-    private var peripheralManager: CBPeripheralManager!
+    private var peripheralManager: CBPeripheralManager?
 
     private var profileCharacteristic: CBMutableCharacteristic?
 
@@ -192,8 +192,8 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
     // MARK: - Initialization
 
-    override init() {
-        super.init()
+    func prepareBluetooth() {
+        guard centralManager == nil, peripheralManager == nil else { return }
 
         centralManager = CBCentralManager(
             delegate: self,
@@ -204,6 +204,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             delegate: self,
             queue: .main
         )
+        updateBluetoothState()
     }
 
     // MARK: - Public API
@@ -292,7 +293,8 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             return
         }
 
-        guard centralManager.state == .poweredOn,
+        guard let centralManager, let peripheralManager,
+              centralManager.state == .poweredOn,
               peripheralManager.state == .poweredOn else {
 
             handleUnavailableBluetooth()
@@ -307,8 +309,8 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
     private func handleUnavailableBluetooth() {
         let states = [
-            centralManager.state,
-            peripheralManager.state
+            centralManager?.state ?? .unknown,
+            peripheralManager?.state ?? .unknown
         ]
 
         if states.contains(.unauthorized) {
@@ -325,7 +327,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // MARK: - Central Scanning
 
     private func startScanning() {
-        guard centralManager.state == .poweredOn,
+        guard let centralManager, centralManager.state == .poweredOn,
               !centralManager.isScanning else {
             return
         }
@@ -343,7 +345,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // MARK: - Peripheral Configuration
 
     private func configurePeripheralService() {
-        guard peripheralManager.state == .poweredOn,
+        guard let peripheralManager, peripheralManager.state == .poweredOn,
               advertisedService == nil else {
             return
         }
@@ -361,7 +363,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     private func startAdvertising() {
-        guard peripheralManager.state == .poweredOn,
+        guard let peripheralManager, peripheralManager.state == .poweredOn,
               discoveryRequested,
               !peripheralManager.isAdvertising else {
             return
@@ -405,7 +407,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
         // MARK: - Stop Central Operations
 
-        if centralManager.state == .poweredOn {
+        if let centralManager, centralManager.state == .poweredOn {
 
             centralManager.stopScan()
 
@@ -431,7 +433,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
         // MARK: - Stop Peripheral Operations
 
-        if peripheralManager.state == .poweredOn {
+        if let peripheralManager, peripheralManager.state == .poweredOn {
 
             peripheralManager.stopAdvertising()
 
@@ -472,6 +474,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     // MARK: - Bluetooth State
 
     private func updateBluetoothState() {
+        guard let centralManager, let peripheralManager else { return }
         let centralState = centralManager.state
         let peripheralState = peripheralManager.state
 
@@ -698,7 +701,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             }
         }
         let now = ContinuousClock.now
-        if now >= lastSecureRefresh.advanced(by: .seconds(15)), let data = profileData {
+        if now >= lastSecureRefresh.advanced(by: .seconds(15)), let data = profileData, let peripheralManager {
             lastSecureRefresh = now
             for endpoint in Array(secureCentralEndpoints.values) { endpoint.refreshProfile(data) }
             securePeripheralEndpoint.refreshProfiles(data, manager: peripheralManager)
@@ -788,6 +791,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         let peripheralID = peripheral.identifier
 
         guard isDiscovering,
+              let centralManager,
               centralManager.state == .poweredOn,
               peripheral.state == .disconnected,
               discoveredPeripherals[peripheralID] == nil,
@@ -1133,7 +1137,7 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
             )
         }
 
-        if centralManager.state == .poweredOn,
+        if let centralManager, centralManager.state == .poweredOn,
            peripheral.state != .disconnected {
 
             pendingDisconnections.insert(peripheralID)
