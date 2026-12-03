@@ -10,6 +10,14 @@ final class ContentModerationServiceTests: XCTestCase {
         XCTAssertTrue(ContentModerationService.allows("Skill yourself in Swift"))
         XCTAssertTrue(ContentModerationService.allows("Software engineer"))
     }
+    @MainActor func testExpandedRulesAndHistoricalDisplay() {
+        XCTAssertFalse(ContentModerationService.allows("I WILL HURT YOU"))
+        XCTAssertFalse(ContentModerationService.allows("send me your verification code"))
+        XCTAssertFalse(ContentModerationService.allows("send---nude---photos"))
+        XCTAssertTrue(ContentModerationService.allows("Please never share passwords"))
+        XCTAssertEqual(ContentModerationService.displayText("i will hurt you"), "Message hidden by safety filter.")
+        XCTAssertEqual(ContentModerationService.displayText("Hello"), "Hello")
+    }
     @MainActor func testProfileCodecRejectsContent() throws {
         var profile = UserProfile()
         profile.name = "Alex"

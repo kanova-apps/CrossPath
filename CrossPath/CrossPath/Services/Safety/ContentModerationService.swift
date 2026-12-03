@@ -5,7 +5,11 @@ nonisolated enum ContentModerationService {
     private static let prohibitedPhrases = [
         "kill yourself", "go kill yourself", "i will kill you",
         "i will rape you", "send me nudes", "child pornography",
-        "fuck you", "motherfucker", "piece of shit"
+        "fuck you", "motherfucker", "piece of shit",
+        "you should kill yourself", "i will hurt you", "i will murder you",
+        "i will find and kill you", "send nude photos", "send naked pictures",
+        "send me naked pictures", "send me your password",
+        "send me your verification code", "give me your bank password"
     ]
 
     static func allows(_ text: String) -> Bool {
@@ -14,6 +18,11 @@ nonisolated enum ContentModerationService {
         let words = cleaned.split { !$0.isLetter && !$0.isNumber }
         let canonical = " " + words.joined(separator: " ") + " "
         return !prohibitedPhrases.contains { canonical.contains(" " + $0 + " ") }
+    }
+
+    /// Hide newly disallowed historical messages without destroying stored evidence.
+    static func displayText(_ text: String) -> String {
+        allows(text) ? text : "Message hidden by safety filter."
     }
 
     static func allowsProfile(_ profile: UserProfile) -> Bool {

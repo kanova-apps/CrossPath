@@ -12,7 +12,7 @@ struct ConnectionsView: View {
         List {
             Section {
                 CrossPathSectionHeader(title: "Your network", subtitle: "Manage requests and private conversations.")
-                Label("Experimental Bluetooth connections. Use trusted test devices only.", systemImage: "shield.lefthalf.filled")
+                Label("Nearby connections and messaging require Bluetooth and compatible devices within range.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(.secondary)
                 if let error = viewModel.connectionSetupError {
                     Text(error).foregroundStyle(.red)
@@ -58,7 +58,7 @@ struct ConnectionsView: View {
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                 .background(CrossPathTheme.accent.opacity(0.12), in: Capsule()) }
                             if let last = viewModel.chatEntries(peer: connection.remoteProfileID, request: connection.requestID).last {
-                                Text(last.message.text ?? "").lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                                Text(ContentModerationService.displayText(last.message.text ?? "")).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                             } else {
                                 Text("Start a conversation").font(.caption).foregroundStyle(.secondary)
                             }
@@ -69,7 +69,11 @@ struct ConnectionsView: View {
                 if snapshot.history.isEmpty { Text("No request history").foregroundStyle(.secondary) }
                 ForEach(snapshot.history) { request in
                     VStack(alignment: .leading, spacing: 8) {
-                        ConnectionPersonRow(profile: request.remoteProfile)
+                        HStack {
+                            ConnectionPersonRow(profile: request.remoteProfile)
+                            Spacer()
+                            ProfileSafetyMenu(profile: request.remoteProfile)
+                        }
                         Label(request.status.title, systemImage: request.status.icon)
                         if let state = snapshot.decisionDelivery[request.id] {
                             switch state {
@@ -90,7 +94,11 @@ struct ConnectionsView: View {
         if requests.isEmpty { Text(empty).foregroundStyle(.secondary) }
         ForEach(requests) { request in
             VStack(alignment: .leading, spacing: 10) {
-                ConnectionPersonRow(profile: request.remoteProfile)
+                HStack {
+                            ConnectionPersonRow(profile: request.remoteProfile)
+                            Spacer()
+                            ProfileSafetyMenu(profile: request.remoteProfile)
+                        }
                 Label(request.status.title, systemImage: request.status.icon).font(.caption)
                 Text("Expires \(request.expiresAt.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
                 ConnectionRequestActions(request: request, incoming: incoming)

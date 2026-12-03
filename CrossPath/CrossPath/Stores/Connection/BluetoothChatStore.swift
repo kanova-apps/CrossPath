@@ -33,7 +33,8 @@ final class BluetoothChatStore {
     private static func valid(_ value: Snapshot) -> Bool {
         value.version == 1 && (value.deletedIDs?.count ?? 0) <= 100_000 && (value.deletedIDs ?? []).isDisjoint(with: Set(value.entries.map(\.id))) && value.entries.count <= limit && Set(value.entries.map(\.id)).count == value.entries.count && value.entries.allSatisfy { entry in
             let m = entry.message
-            return m.kind == .text && (try? m.encode()) != nil &&
+            return m.kind == .text && m.isValid &&
+                ((try? JSONEncoder().encode(m).count) ?? Int.max) <= BluetoothChatMessage.maximumWireBytes &&
                 ((m.senderID == value.localProfileID && entry.status != .received) ||
                  (m.recipientID == value.localProfileID && entry.status == .received))
         }

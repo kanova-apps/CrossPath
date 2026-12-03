@@ -96,7 +96,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     private func attachSecureCentral(peripheralID: UUID, peerID: UUID, bootstrap: PublicIdentityBootstrap?) -> Bool {
-        guard Self.experimentalConnectionsEnabled, isDiscovering,
+        guard Self.secureDiscoveryEnabled, isDiscovering,
               secureCentralEndpoints[peripheralID] == nil,
               let peripheral = discoveredPeripherals[peripheralID], peripheral.state == .connected,
               let characteristic = secureCharacteristics[peripheralID],
@@ -130,14 +130,14 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
     }
 
     func attachVerifiedSecurePeripheral(centralID: UUID, peerID: UUID) -> Bool {
-        guard Self.experimentalConnectionsEnabled, isDiscovering,
+        guard Self.secureDiscoveryEnabled, isDiscovering,
               let central = secureSubscribers[centralID],
               let link = makeVerifiedLink(peerID: peerID, transportID: centralID, initiator: false) else { return false }
         return securePeripheralEndpoint.bind(central, link: link)
     }
 
 
-    // Experimental connection transport (Debug builds only).
+    // Connection transport; legacy signed-only routing remains disabled.
     private let connectionSubject = PassthroughSubject<ReceivedConnectionMessage, Never>()
     private let connectionWireCodec = BluetoothConnectionWireCodec()
     private let connectionSecurity = BluetoothConnectionSecurity()
@@ -158,7 +158,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         let continuation: CheckedContinuation<Void, Error>
         let timeout: Task<Void, Never>
     }
-    private static var experimentalConnectionsEnabled: Bool {
+    private static var secureDiscoveryEnabled: Bool {
         NetworkingBuildConfiguration.secureDiscoveryEnabled
     }
 
@@ -210,7 +210,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
     func startDiscovery(profile: UserProfile) {
         errorMessage = nil
-        guard Self.experimentalConnectionsEnabled else {
+        guard Self.secureDiscoveryEnabled else {
             errorMessage = "Secure discovery is not available in this build."
             return
         }
@@ -349,7 +349,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
         }
 
         // Fail closed: never register legacy readable profiles or signed-only writes.
-        guard Self.experimentalConnectionsEnabled else { return }
+        guard Self.secureDiscoveryEnabled else { return }
         let service = CBMutableService(type: Configuration.serviceUUID, primary: true)
         let bootstrap = CBMutableCharacteristic(type: bootstrapUUID, properties: [.read, .write], value: nil, permissions: [.readable, .writeable])
         bootstrapCharacteristic = bootstrap
@@ -978,14 +978,14 @@ extension BluetoothDiscoveryService: CBPeripheralDelegate {
             return
         }
 
-        guard Self.experimentalConnectionsEnabled else { disconnectPeripheral(peripheral); return }
+        guard Self.secureDiscoveryEnabled else { disconnectPeripheral(peripheral); return }
         peripheral.discoverCharacteristics([SecureBluetoothCentralEndpoint.uuid, bootstrapUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard isTrackedPeripheral(peripheral), peripheral.state == .connected,
               service.uuid == Configuration.serviceUUID else { return }
-        guard error == nil, Self.experimentalConnectionsEnabled,
+        guard error == nil, Self.secureDiscoveryEnabled,
               let secure = service.characteristics?.first(where: { $0.uuid == SecureBluetoothCentralEndpoint.uuid }),
               secure.properties.contains(.write), secure.properties.contains(.notify) else {
             disconnectPeripheral(peripheral); return
@@ -1108,7 +1108,7 @@ extension BluetoothDiscoveryService: CBPeripheralManagerDelegate {
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
-        guard peripheral === peripheralManager, isDiscovering, Self.experimentalConnectionsEnabled,
+        guard peripheral === peripheralManager, isDiscovering, Self.secureDiscoveryEnabled,
               request.characteristic === bootstrapCharacteristic, let local = currentProfile?.id,
               let data = try? DeviceIdentityService().publicBootstrap(for: local) else {
             peripheral.respond(to: request, withResult: .readNotPermitted); return
@@ -1275,7 +1275,7 @@ extension BluetoothDiscoveryService: BluetoothDiscoveryProtocol {
     }
 }
 
-// MARK: - Experimental Connection Transport
+// MARK: - Connection Transport
 
 extension BluetoothDiscoveryService: ConnectionTransportProtocol {
     var receivedConnectionMessagePublisher: AnyPublisher<ReceivedConnectionMessage, Never> {
@@ -1393,7 +1393,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
-        guard peripheral === peripheralManager, Self.experimentalConnectionsEnabled, isDiscovering,
+        guard peripheral === peripheralManager, Self.secureDiscoveryEnabled, isDiscovering,
               characteristic === securePeripheralEndpoint.characteristic, secureSubscribers.count < 16 else { return }
         secureSubscribers[central.identifier] = central
         pruneIncomingBootstrap()
@@ -1420,7 +1420,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         if let first = requests.first, first.characteristic.uuid == bootstrapUUID {
             pruneIncomingBootstrap()
-            guard peripheral === peripheralManager, isDiscovering, Self.experimentalConnectionsEnabled,
+            guard peripheral === peripheralManager, isDiscovering, Self.secureDiscoveryEnabled,
                   requests.count == 1, first.characteristic === bootstrapCharacteristic, first.offset == 0,
                   incomingBootstrap.count < 16, incomingBootstrap[first.central.identifier] == nil,
                   secureSubscribers[first.central.identifier] == nil,
@@ -1434,7 +1434,7 @@ extension BluetoothDiscoveryService: ConnectionTransportProtocol {
             return
         }
         if let first = requests.first, first.characteristic.uuid == SecureBluetoothPeripheralEndpoint.uuid {
-            guard peripheral === peripheralManager, Self.experimentalConnectionsEnabled, isDiscovering,
+            guard peripheral === peripheralManager, Self.secureDiscoveryEnabled, isDiscovering,
                   first.characteristic === securePeripheralEndpoint.characteristic else {
                 peripheral.respond(to: first, withResult: .requestNotSupported); return
             }

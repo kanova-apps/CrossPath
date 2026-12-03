@@ -14,7 +14,7 @@ struct LegalSupportSection: View {
     }
 }
 
-private struct LegalTextView: View {
+struct LegalTextView: View {
     let title: String
     let content: String
     let websiteURL: URL

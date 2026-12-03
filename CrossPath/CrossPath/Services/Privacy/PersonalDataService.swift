@@ -20,7 +20,7 @@ import UserNotifications
         defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("crosspath.") }.sorted()
     }
     private var directories: [URL] {
-        ["Connections", "TrustedPeers", "Chats"].map { root.appendingPathComponent($0, isDirectory: true) }
+        ["Connections", "TrustedPeers", "Chats", "Contacts"].map { root.appendingPathComponent($0, isDirectory: true) }
     }
     // Property-list encoding preserves Data values without guessing their schema.
     func exportData() throws -> Data {

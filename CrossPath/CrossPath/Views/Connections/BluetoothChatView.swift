@@ -5,6 +5,7 @@ struct BluetoothChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let connection: Connection
     @State private var showContacts = false
+    @State private var showReport = false
     @State private var confirmDelete = false
     @State private var confirmBlock = false
     @State private var draft = ""
@@ -82,7 +83,7 @@ struct BluetoothChatView: View {
                     Text("\(draft.utf8.count)/\(BluetoothChatMessage.maximumTextBytes) bytes")
                         .font(.caption2).foregroundStyle(.secondary)
                     if !draft.isEmpty && !validDraft {
-                        Text("Message is empty or exceeds the encoded Bluetooth payload limit.").font(.caption2).foregroundStyle(.secondary)
+                        Text(ContentModerationService.allows(draft) ? "Message is empty or exceeds the encoded Bluetooth payload limit." : "Please revise your message to follow our community guidelines.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }.padding(CrossPathTheme.Spacing.lg)
                     .background(CrossPathTheme.surface)
@@ -94,6 +95,7 @@ struct BluetoothChatView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button("Report user", systemImage: "flag") { showReport = true }
                     Button("Delete local conversation", role: .destructive) { CrossPathHaptics.warning(); confirmDelete = true }
                     Button("Block person", role: .destructive) { CrossPathHaptics.warning(); confirmBlock = true }
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -115,6 +117,10 @@ struct BluetoothChatView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Stops future communication and attempts to remove local chat and received contact details. Previously shared information cannot be recalled.") }
+        .sheet(isPresented: $showReport) {
+            NavigationStack { ReportUserView(profile: connection.profile) }
+                .environmentObject(viewModel)
+        }
         .sheet(isPresented: $showContacts) {
             NavigationStack {
                 if authorized {
@@ -151,7 +157,7 @@ struct BluetoothChatView: View {
         return HStack {
             if outgoing { Spacer(minLength: 12) }
             VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
-                Text(entry.message.text ?? "")
+                Text(ContentModerationService.displayText(entry.message.text ?? ""))
                     .foregroundStyle(outgoing ? Color.white : Color.primary)
                     .padding(12)
                     .background(outgoing ? Color(red: 0, green: 0.38, blue: 0.35) : CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 16))

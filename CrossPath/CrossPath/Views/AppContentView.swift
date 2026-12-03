@@ -14,6 +14,8 @@ struct AppContentView: View {
 
     @AppStorage("crosspath.onboarding.completed.v1") private var onboardingCompleted = false
 
+    @AppStorage(LegalAcceptanceStore.key) private var acceptedLegalVersion = 0
+
     @State private var selectedTab: Tab = .discover
 
     private enum Tab: Hashable {
@@ -28,7 +30,13 @@ struct AppContentView: View {
     var body: some View {
 
         Group {
-            if !onboardingCompleted && !viewModel.profile.isValid {
+            if acceptedLegalVersion != LegalAcceptanceStore.currentVersion {
+                LegalAcceptanceView {
+                    LegalAcceptanceStore().acceptCurrentVersion()
+                    acceptedLegalVersion = LegalAcceptanceStore.currentVersion
+                    viewModel.configureConnections()
+                }
+            } else if !onboardingCompleted && !viewModel.profile.isValid {
                 CrossPathOnboardingView {
                     selectedTab = .profile
                     onboardingCompleted = true

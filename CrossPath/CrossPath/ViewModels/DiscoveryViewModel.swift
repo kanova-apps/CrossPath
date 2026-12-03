@@ -93,18 +93,13 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     @Published private(set) var contactRevision = 0
-    private func contactKey(_ peer: UUID? = nil) -> String {
-        "crosspath.contacts." + profile.id.uuidString + (peer.map { "." + $0.uuidString } ?? ".own")
-    }
     func contactCard(for peer: UUID? = nil) -> ContactCard {
-        guard !personalDataResetInProgress, peer.map({ !blockedProfileService.isBlocked($0) }) ?? true,
-              let data = UserDefaults.standard.data(forKey: contactKey(peer)),
-              let card = try? JSONDecoder().decode(ContactCard.self, from: data), card.isValid else { return ContactCard() }
-        return card
+        guard !personalDataResetInProgress, peer.map({ !blockedProfileService.isBlocked($0) }) ?? true else { return ContactCard() }
+        return (try? ContactCardStore(localID: profile.id).load(peer: peer)) ?? ContactCard()
     }
     func saveContactCard(_ card: ContactCard) throws {
         guard !personalDataResetInProgress, profile.isValid, card.isValid else { throw CocoaError(.coderInvalidValue) }
-        UserDefaults.standard.set(try JSONEncoder().encode(card), forKey: contactKey())
+        try ContactCardStore(localID: profile.id).save(card)
         contactRevision += 1
     }
     private func contactConnection(_ peer: UUID) -> Connection? {
@@ -125,14 +120,17 @@ final class DiscoveryViewModel: ObservableObject {
     }
     private func receiveContact(_ exchange: ContactExchange, from peer: UUID) {
         guard let connection = contactConnection(peer), connection.requestID == exchange.requestID,
-              exchange.card.isValid, !exchange.card.isEmpty,
-              let data = try? JSONEncoder().encode(exchange.card) else { return }
-        UserDefaults.standard.set(data, forKey: contactKey(peer))
-        contactRevision += 1
+              exchange.card.isValid, !exchange.card.isEmpty else { return }
+        do {
+            try ContactCardStore(localID: profile.id).save(exchange.card, peer: peer)
+            contactRevision += 1
+        } catch { errorMessage = "Unable to save received contact details." }
     }
     func forgetContact(_ peer: UUID) {
-        UserDefaults.standard.removeObject(forKey: contactKey(peer))
-        contactRevision += 1
+        do {
+            try ContactCardStore(localID: profile.id).delete(peer: peer)
+            contactRevision += 1
+        } catch { errorMessage = "Unable to delete saved contact details. Please try again." }
     }
 
     @Published private(set) var personalDataResetInProgress = false
@@ -351,7 +349,7 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func configureConnections() {
-        guard !personalDataResetInProgress else { return }
+        guard !personalDataResetInProgress, LegalAcceptanceStore().isAccepted else { return }
         guard connectionsEnabled, profile.isValid,
               let transport = discoveryService as? any ConnectionTransportProtocol else { return }
         if connectionIdentity != profile.id {
@@ -567,6 +565,10 @@ final class DiscoveryViewModel: ObservableObject {
 
     func startDiscovery() {
         guard !personalDataResetInProgress else { return }
+        guard LegalAcceptanceStore().isAccepted else {
+            errorMessage = "Please accept the Terms of Use before starting discovery."
+            return
+        }
         guard !privacyHidden else { errorMessage = "Profile is hidden. Enable discovery in Privacy & Security."; return }
         validateEvent()
         guard !isDiscovering,

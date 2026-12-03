@@ -40,7 +40,13 @@ struct ConnectedContactView: View {
     var body: some View {
         Form {
             if let connection = model.connectionSnapshot.connected.first(where: { $0.remoteProfileID == peer }) {
-                Section { ConnectionPersonRow(profile: connection.profile) }
+                Section {
+                    HStack {
+                        ConnectionPersonRow(profile: connection.profile)
+                        Spacer()
+                        ProfileSafetyMenu(profile: connection.profile)
+                    }
+                }
                 Section("Received contact details") {
                     let card = model.contactCard(for: peer)
                     if card.isEmpty { Text("No contact details received yet.") }
