@@ -7,7 +7,7 @@ enum CrossPathTheme {
     static let accent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.25, green: 0.90, blue: 0.83, alpha: 1)
-            : UIColor(red: 0.00, green: 0.38, blue: 0.35, alpha: 1)
+            : UIColor(red: 0.00, green: traits.accessibilityContrast == .high ? 0.28 : 0.38, blue: traits.accessibilityContrast == .high ? 0.25 : 0.35, alpha: 1)
     })
     static let radarBackground = Color(red: 0.035, green: 0.07, blue: 0.14)
     static let background = Color(uiColor: .systemGroupedBackground)

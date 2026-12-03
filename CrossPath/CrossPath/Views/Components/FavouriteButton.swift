@@ -9,6 +9,8 @@ import SwiftUI
 
 struct FavouriteButton: View {
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let isFavourite: Bool
 
     let action: () -> Void
@@ -17,14 +19,7 @@ struct FavouriteButton: View {
 
         Button {
 
-            var transaction = Transaction(animation: nil)
-
-            transaction.disablesAnimations = true
-
-            withTransaction(transaction) {
-
-                action()
-            }
+            action()
 
         } label: {
 
@@ -33,15 +28,16 @@ struct FavouriteButton: View {
                     ? "heart.fill"
                     : "heart"
             )
-            .font(.system(size: 20, weight: .medium))
+            .font(.title3.weight(.medium))
             .foregroundStyle(
                 isFavourite
                     ? Color.red
                     : Color.secondary
             )
-            .frame(width: 44, height: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
-            .contentTransition(.identity)
+            .scaleEffect(isFavourite && !reduceMotion ? 1.12 : 1.0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isFavourite)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(

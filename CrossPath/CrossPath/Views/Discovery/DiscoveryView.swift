@@ -12,6 +12,8 @@ struct DiscoveryView: View {
     @EnvironmentObject
     private var viewModel: DiscoveryViewModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var selectedUser: NearbyUser?
     @State private var displayMode: DisplayMode = .radar
     
@@ -70,6 +72,9 @@ struct DiscoveryView: View {
                 filterButton
             }
         }
+        .sensoryFeedback(.selection, trigger: selectedUser?.profile.id) { _, new in new != nil }
+        .sensoryFeedback(.selection, trigger: viewModel.isDiscovering)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.isDiscovering)
         .sheet(item: $selectedUser) { user in
             NavigationStack {
                 NearbyProfileView(user: user)

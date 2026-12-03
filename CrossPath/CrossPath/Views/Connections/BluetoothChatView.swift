@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BluetoothChatView: View {
     @EnvironmentObject private var viewModel: DiscoveryViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let connection: Connection
     @State private var showContacts = false
     @State private var confirmDelete = false
@@ -46,7 +47,7 @@ struct BluetoothChatView: View {
                     .defaultScrollAnchor(.bottom)
                     .background(CrossPathTheme.background)
                     .onChange(of: entries.last?.id) { _, id in
-                        if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                        if let id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) } }
                     }
                 }
                 let card = viewModel.contactCard(for: peer)
@@ -68,12 +69,14 @@ struct BluetoothChatView: View {
                     }
                     HStack(alignment: .bottom) {
                         Button { showContacts = true } label: {
-                            Image(systemName: "plus.circle").font(.system(size: 26))
+                            Image(systemName: "plus.circle").font(.title2)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }.accessibilityLabel("Share or view contact details")
                         TextField("Message", text: $draft, axis: .vertical)
                             .lineLimit(1...4).textFieldStyle(.roundedBorder)
                         Button(action: send) {
-                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                            Image(systemName: "arrow.up.circle.fill").font(.largeTitle)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }.disabled(!validDraft).accessibilityLabel("Send message")
                     }
                     Text("\(draft.utf8.count)/\(BluetoothChatMessage.maximumTextBytes) bytes")
@@ -91,9 +94,10 @@ struct BluetoothChatView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Delete local conversation", role: .destructive) { confirmDelete = true }
-                    Button("Block person", role: .destructive) { confirmBlock = true }
+                    Button("Delete local conversation", role: .destructive) { CrossPathHaptics.warning(); confirmDelete = true }
+                    Button("Block person", role: .destructive) { CrossPathHaptics.warning(); confirmBlock = true }
                 } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Conversation options")
                 .disabled(!authorized)
             }
         }
@@ -138,13 +142,14 @@ struct BluetoothChatView: View {
         guard authorized, validDraft else { return }
         do {
             try viewModel.sendChatText(draft, peer: peer, request: request)
+            CrossPathHaptics.queued()
             draft = ""; actionError = nil
         } catch { actionError = error.localizedDescription }
     }
     private func bubble(_ entry: BluetoothChatEntry) -> some View {
         let outgoing = entry.message.senderID == connection.localProfileID
         return HStack {
-            if outgoing { Spacer(minLength: 44) }
+            if outgoing { Spacer(minLength: 12) }
             VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
                 Text(entry.message.text ?? "")
                     .foregroundStyle(outgoing ? Color.white : Color.primary)
@@ -155,16 +160,17 @@ struct BluetoothChatView: View {
                     .font(.caption2).foregroundStyle(.secondary)
                 if outgoing {
                     Label(status(entry.status), systemImage: statusIcon(entry.status))
-                        .font(.caption2).foregroundStyle(entry.status == .failed ? Color.orange : Color.secondary)
+                        .font(.caption).foregroundStyle(Color.secondary)
                     if entry.status == .failed {
                         Button("Retry") {
-                            do { try viewModel.retryChat(entry.id, peer: peer, request: request); actionError = nil }
+                            do { try viewModel.retryChat(entry.id, peer: peer, request: request); CrossPathHaptics.selection(); actionError = nil }
                             catch { actionError = error.localizedDescription }
                         }.font(.caption)
+                            .frame(minHeight: 44)
                     }
                 }
             }
-            if !outgoing { Spacer(minLength: 44) }
+            if !outgoing { Spacer(minLength: 12) }
         }
     }
     private func statusIcon(_ status: BluetoothChatDeliveryStatus) -> String {
