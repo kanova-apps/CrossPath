@@ -60,6 +60,7 @@ nonisolated struct BluetoothChatMessage: Identifiable, Codable, Equatable, Senda
 
     func encode() throws -> Data {
         guard isValid else { throw CocoaError(.coderInvalidValue) }
+        if let text, !ContentModerationService.allows(text) { throw ContentModerationError.objectionableContent }
         let data = try JSONEncoder().encode(self)
         guard data.count <= Self.maximumWireBytes else { throw CocoaError(.coderInvalidValue) }
         return data
@@ -69,6 +70,7 @@ nonisolated struct BluetoothChatMessage: Identifiable, Codable, Equatable, Senda
         guard data.count <= maximumWireBytes else { throw CocoaError(.coderInvalidValue) }
         let message = try JSONDecoder().decode(Self.self, from: data)
         guard message.isValid else { throw CocoaError(.coderInvalidValue) }
+        if let text = message.text, !ContentModerationService.allows(text) { throw ContentModerationError.objectionableContent }
         return message
     }
 }

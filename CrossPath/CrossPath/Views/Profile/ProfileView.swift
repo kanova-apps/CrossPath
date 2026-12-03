@@ -62,6 +62,7 @@ struct ProfileView: View {
             }
             safetySection
             privacySection
+            LegalSupportSection()
 
         }
         .navigationTitle("My Profile")

@@ -36,6 +36,7 @@ final class BluetoothChatService {
     @discardableResult
     func enqueue(_ text: String, peer: UUID, request: UUID) throws -> UUID {
         guard let c = conversation(peer, request) else { throw ConnectionTransportError.peerUnavailable }
+        guard ContentModerationService.allows(text) else { throw ContentModerationError.objectionableContent }
         let m = BluetoothChatMessage(requestID: request, senderID: localID, recipientID: peer, text: text)
         try store.insert(m, in: c); changed(); return m.id
     }

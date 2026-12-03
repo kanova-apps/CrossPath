@@ -660,6 +660,10 @@ final class DiscoveryViewModel: ObservableObject {
     @discardableResult
     func saveProfile() -> Bool {
         guard !personalDataResetInProgress else { return false }
+        guard ContentModerationService.allowsProfile(profile) else {
+            errorMessage = ContentModerationError.objectionableContent.localizedDescription
+            return false
+        }
         validateEvent()
 
         if let message = discoveryService.validateProfile(discoveryProfile) {

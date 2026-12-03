@@ -19,6 +19,9 @@ nonisolated struct BluetoothProfileCodec: Sendable {
         _ profile: UserProfile
     ) throws -> Data {
 
+        guard ContentModerationService.allowsProfile(profile) else {
+            throw ContentModerationError.objectionableContent
+        }
         guard profile.isValid else {
 
             throw BluetoothProfileCodecError.invalidProfile
@@ -86,6 +89,9 @@ nonisolated struct BluetoothProfileCodec: Sendable {
             }
         }
 
+        guard ContentModerationService.allowsProfile(profile) else {
+            throw ContentModerationError.objectionableContent
+        }
         guard profile.isValid else {
 
             throw BluetoothProfileCodecError.invalidProfile

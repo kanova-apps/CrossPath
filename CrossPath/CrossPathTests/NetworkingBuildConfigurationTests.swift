@@ -2,20 +2,26 @@ import XCTest
 @testable import CrossPath
 
 final class NetworkingBuildConfigurationTests: XCTestCase {
+
     @MainActor
-    func testNetworkingBuildGate() {
-        #if DEBUG || CROSSPATH_INTERNAL_NETWORKING
-        XCTAssertTrue(NetworkingBuildConfiguration.secureDiscoveryEnabled)
-        XCTAssertTrue(NetworkingBuildConfiguration.encryptedConnectionsEnabled)
-        #else
-        XCTAssertFalse(NetworkingBuildConfiguration.secureDiscoveryEnabled)
-        XCTAssertFalse(NetworkingBuildConfiguration.encryptedConnectionsEnabled)
-        #endif
+    func testSecureDiscoveryEnabled() {
+        XCTAssertTrue(
+            NetworkingBuildConfiguration.secureDiscoveryEnabled
+        )
+    }
+
+    @MainActor
+    func testEncryptedConnectionsEnabled() {
+        XCTAssertTrue(
+            NetworkingBuildConfiguration.encryptedConnectionsEnabled
+        )
     }
 
     @MainActor
     func testConnectionsRequireDiscovery() {
-        XCTAssertFalse(NetworkingBuildConfiguration.encryptedConnectionsEnabled &&
-                       !NetworkingBuildConfiguration.secureDiscoveryEnabled)
+        XCTAssertFalse(
+            NetworkingBuildConfiguration.encryptedConnectionsEnabled &&
+            !NetworkingBuildConfiguration.secureDiscoveryEnabled
+        )
     }
 }

@@ -34,7 +34,6 @@ struct ProfileSafetyMenu: View {
                 )
             }
 
-            #if DEBUG
 
             Button {
 
@@ -48,7 +47,6 @@ struct ProfileSafetyMenu: View {
                 )
             }
 
-            #endif
 
         } label: {
 

@@ -1,0 +1,31 @@
+import Foundation
+import XCTest
+@testable import CrossPath
+
+final class ContentModerationServiceTests: XCTestCase {
+    @MainActor func testNormalizationAndBoundaries() {
+        XCTAssertFalse(ContentModerationService.allows("KILL YOURSELF"))
+        XCTAssertFalse(ContentModerationService.allows("kill---yourself"))
+        XCTAssertFalse(ContentModerationService.allows("k\u{200B}ill yourself"))
+        XCTAssertTrue(ContentModerationService.allows("Skill yourself in Swift"))
+        XCTAssertTrue(ContentModerationService.allows("Software engineer"))
+    }
+    @MainActor func testProfileCodecRejectsContent() throws {
+        var profile = UserProfile()
+        profile.name = "Alex"
+        profile.bio = "kill yourself"
+        XCTAssertThrowsError(try BluetoothProfileCodec().encode(profile))
+        let legacy = try JSONEncoder().encode(profile)
+        XCTAssertThrowsError(try BluetoothProfileCodec().decode(legacy))
+    }
+    @MainActor func testChatWireRejectsContent() throws {
+        let message = BluetoothChatMessage(requestID: UUID(), senderID: UUID(), recipientID: UUID(), text: "kill yourself")
+        XCTAssertThrowsError(try message.encode())
+        XCTAssertThrowsError(try BluetoothChatMessage.decode(JSONEncoder().encode(message)))
+    }
+    @MainActor func testEventRejectsContent() {
+        let now = Date()
+        let event = NetworkingEvent(id: UUID(), name: "kill yourself", category: .custom, startsAt: now, endsAt: now.addingTimeInterval(3600))
+        XCTAssertFalse(event.isValid(at: now))
+    }
+}

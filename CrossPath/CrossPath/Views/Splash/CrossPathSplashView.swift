@@ -19,11 +19,7 @@ struct CrossPathSplashView: View {
     @State private var showTitle = false
     @State private var showTagline = false
 
-    private let backgroundColor = Color(
-        red: 11 / 255,
-        green: 20 / 255,
-        blue: 37 / 255
-    )
+    private let backgroundColor = Color("LaunchBackground")
 
     private let brandColor = Color(
         red: 64 / 255,

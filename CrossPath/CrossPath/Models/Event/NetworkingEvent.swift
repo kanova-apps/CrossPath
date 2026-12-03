@@ -29,6 +29,7 @@ nonisolated struct NetworkingEvent: Identifiable, Codable, Equatable, Sendable {
     let endsAt: Date
     var presence: EventPresence { .init(id: id, expiresAt: endsAt) }
     func isValid(at date: Date = .now) -> Bool {
+        ContentModerationService.allows(name) &&
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.utf8.count <= 120 &&
         startsAt <= date.addingTimeInterval(120) && endsAt > date && endsAt > startsAt &&
         endsAt.timeIntervalSince(startsAt) <= 86400
