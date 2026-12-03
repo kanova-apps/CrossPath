@@ -4,6 +4,20 @@ struct NotificationSettingsView: View {
     @ObservedObject var service: SmartNotificationService
     var body: some View {
         Form {
+            Section {
+                CrossPathCard {
+                    VStack(alignment: .leading, spacing: CrossPathTheme.Spacing.sm) {
+                        Image(systemName: "bell.badge")
+                            .font(.title2)
+                            .foregroundStyle(CrossPathTheme.accent)
+                            .accessibilityHidden(true)
+                        CrossPathSectionHeader(title: "Notifications", subtitle: "Choose which networking and chat alerts you receive.")
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
             Section("Permission") {
                 Text(service.authorization)
                 Button("Allow notifications") { Task { await service.requestPermission() } }
@@ -28,6 +42,7 @@ struct NotificationSettingsView: View {
             Section { Text("Alerts are generated only while CrossPath processes discovery or connection events. Notification text does not include profile details.").font(.footnote) }
         }
         .navigationTitle("Notifications")
+        .tint(CrossPathTheme.accent)
         .task { await service.refreshAuthorization() }
     }
 }

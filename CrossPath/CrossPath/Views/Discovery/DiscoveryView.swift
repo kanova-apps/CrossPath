@@ -28,7 +28,8 @@ struct DiscoveryView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: CrossPathTheme.Spacing.lg) {
+                headerSection
 
                 NavigationLink {
                     EventModeView().environmentObject(viewModel)
@@ -58,10 +59,10 @@ struct DiscoveryView: View {
 
                 nearbyOpportunitiesSection
 
-                headerSection
             }
             .padding(16)
         }
+        .background(CrossPathTheme.background)
         .navigationTitle("Discover")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -183,7 +184,7 @@ struct DiscoveryView: View {
                         "line.3.horizontal.decrease.circle"
                 )
                 .font(.system(size: 23))
-                .foregroundStyle(.teal)
+                .foregroundStyle(CrossPathTheme.accent)
 
                 if viewModel.hasActiveFilters {
                     Text("\(viewModel.activeFilterCount)")
@@ -210,7 +211,7 @@ struct DiscoveryView: View {
     private var filterSummarySection: some View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal.decrease")
-                .foregroundStyle(.teal)
+                .foregroundStyle(CrossPathTheme.accent)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(
@@ -234,7 +235,7 @@ struct DiscoveryView: View {
                 viewModel.resetFilters()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.teal)
+            .foregroundStyle(CrossPathTheme.accent)
             .buttonStyle(.plain)
         }
         .padding(12)
@@ -254,7 +255,7 @@ struct DiscoveryView: View {
 
             Image(systemName: "person.crop.circle.badge.plus")
                 .font(.title2)
-                .foregroundStyle(.teal)
+                .foregroundStyle(CrossPathTheme.accent)
 
             VStack(alignment: .leading, spacing: 6) {
 
@@ -267,11 +268,11 @@ struct DiscoveryView: View {
 
                     Text("\(completion.score)%")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(CrossPathTheme.accent)
                 }
 
                 ProgressView(value: completion.progress)
-                    .tint(.teal)
+                    .tint(CrossPathTheme.accent)
 
                 if let suggestion = completion.nextSuggestion {
 
@@ -308,79 +309,6 @@ struct DiscoveryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-//    // MARK: - Discovery Controls
-//
-//    private var discoveryControlSection: some View {
-//        VStack(spacing: 12) {
-//            HStack {
-//                Circle()
-//                    .fill(
-//                        viewModel.isDiscovering
-//                            ? Color.green
-//                            : Color.secondary
-//                    )
-//                    .frame(width: 10, height: 10)
-//
-//                Text(
-//                    viewModel.isDiscovering
-//                        ? "Discovery Active"
-//                        : "Discovery Inactive"
-//                )
-//                .font(.subheadline.weight(.semibold))
-//
-//                Spacer()
-//
-//                if viewModel.isDiscovering {
-//                    Text(
-//                        "\(viewModel.filteredUsers.count) nearby"
-//                    )
-//                    .font(.caption)
-//                    .foregroundStyle(.secondary)
-//                }
-//            }
-//
-//            Button(action: toggleDiscovery) {
-//                Label(
-//                    viewModel.isDiscovering
-//                        ? "Stop Discovery"
-//                        : "Start Discovery",
-//                    systemImage: viewModel.isDiscovering
-//                        ? "stop.circle.fill"
-//                        : "antenna.radiowaves.left.and.right"
-//                )
-//                .font(.headline)
-//                .frame(maxWidth: .infinity)
-//                .padding(.vertical, 14)
-//                .foregroundStyle(.white)
-//                .background(
-//                    viewModel.isDiscovering
-//                        ? Color.red
-//                        : Color.teal
-//                )
-//                .clipShape(
-//                    RoundedRectangle(cornerRadius: 14)
-//                )
-//            }
-//            .buttonStyle(.plain)
-//
-//            Text(
-//                viewModel.isDiscovering
-//                    ? "Your shared profile is visible to nearby users."
-//                    : "You are not currently visible to nearby users."
-//            )
-//            .font(.caption)
-//            .foregroundStyle(.secondary)
-//            .multilineTextAlignment(.center)
-//        }
-//        .padding()
-//        .background(
-//            Color(uiColor: .secondarySystemBackground)
-//        )
-//        .clipShape(
-//            RoundedRectangle(cornerRadius: 18)
-//        )
-//    }
-    
     // MARK: - Discovery Control
 
     private var discoveryControlSection: some View {
@@ -434,7 +362,7 @@ struct DiscoveryView: View {
         }
         .padding(14)
         .background(
-            Color(uiColor: .secondarySystemBackground)
+            CrossPathTheme.surface
         )
         .clipShape(
             RoundedRectangle(cornerRadius: 18)
@@ -523,9 +451,10 @@ struct DiscoveryView: View {
             .font(.headline)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
+            .padding(.vertical, 14)
+            .frame(minHeight: 50)
             .background(
-                isActive ? Color.red : Color.teal
+                isActive ? Color(red: 0.70, green: 0.12, blue: 0.18) : Color(red: 0, green: 0.38, blue: 0.35)
             )
             .clipShape(
                 RoundedRectangle(cornerRadius: 14)
@@ -582,11 +511,15 @@ struct DiscoveryView: View {
                 ) { user in
                     selectedUser = user
                 }
+                if viewModel.isDiscovering && !viewModel.filteredUsers.isEmpty {
+                    Button("View all nearby people") { displayMode = .list }
+                        .buttonStyle(.bordered)
+                }
             }
         }
         .padding(12)
         .background(
-            Color(uiColor: .secondarySystemBackground)
+            CrossPathTheme.surface
         )
         .clipShape(
             RoundedRectangle(cornerRadius: 20)
@@ -606,7 +539,7 @@ struct DiscoveryView: View {
                 if viewModel.isDiscovering {
                     Text("\(viewModel.filteredUsers.count)")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(CrossPathTheme.accent)
                 }
             }
 
@@ -716,7 +649,7 @@ struct DiscoveryView: View {
         }
         .padding(14)
         .background(
-            Color(uiColor: .secondarySystemBackground)
+            CrossPathTheme.surface
         )
         .clipShape(
             RoundedRectangle(cornerRadius: 16)
@@ -739,7 +672,7 @@ struct DiscoveryView: View {
                 viewModel.resetFilters()
             }
             .buttonStyle(.borderedProminent)
-            .tint(.teal)
+            .tint(CrossPathTheme.accent)
         }
     }
 
@@ -809,7 +742,7 @@ struct DiscoveryView: View {
         VStack(spacing: 14) {
             ProgressView()
                 .controlSize(.large)
-                .tint(.teal)
+                .tint(CrossPathTheme.accent)
 
             Text("Searching nearby...")
                 .font(.headline)

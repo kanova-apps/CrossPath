@@ -11,7 +11,8 @@ struct ConnectionsView: View {
         let snapshot = viewModel.connectionSnapshot
         List {
             Section {
-                Text("Experimental Bluetooth connections. Use trusted test devices only.")
+                CrossPathSectionHeader(title: "Your network", subtitle: "Manage requests and private conversations.")
+                Label("Experimental Bluetooth connections. Use trusted test devices only.", systemImage: "shield.lefthalf.filled")
                     .font(.caption).foregroundStyle(.secondary)
                 if let error = viewModel.connectionSetupError {
                     Text(error).foregroundStyle(.red)
@@ -38,7 +39,10 @@ struct ConnectionsView: View {
                     NavigationLink {
                         BluetoothChatView(connection: connection)
                     } label: {
-                        Label("Message \(connection.profile.name)", systemImage: "message")
+                        Label("Message \(connection.profile.name)", systemImage: "message.fill")
+                            .font(.headline)
+                            .foregroundStyle(CrossPathTheme.accent)
+                            .frame(minHeight: 44, alignment: .leading)
                     }
                 }
             case .chats:
@@ -50,7 +54,9 @@ struct ConnectionsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             ConnectionPersonRow(profile: connection.profile)
                             let unread = viewModel.unreadChatCount(peer: connection.remoteProfileID, request: connection.requestID)
-                            if unread > 0 { Text("\(unread) unread").font(.caption.bold()).foregroundStyle(.teal) }
+                            if unread > 0 { Text("\(unread) unread").font(.caption.bold()).foregroundStyle(CrossPathTheme.accent)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(CrossPathTheme.accent.opacity(0.12), in: Capsule()) }
                             if let last = viewModel.chatEntries(peer: connection.remoteProfileID, request: connection.requestID).last {
                                 Text(last.message.text ?? "").lineLimit(1).font(.caption).foregroundStyle(.secondary)
                             } else {
@@ -78,7 +84,7 @@ struct ConnectionsView: View {
                     }.font(.subheadline)
                 }
             }
-        }.navigationTitle("Connections").tint(.teal)
+        }.listStyle(.insetGrouped).navigationTitle("Connections").tint(CrossPathTheme.accent)
     }
     @ViewBuilder private func requestSection(_ requests: [ConnectionRequest], incoming: Bool, empty: String) -> some View {
         if requests.isEmpty { Text(empty).foregroundStyle(.secondary) }
@@ -97,8 +103,9 @@ struct ConnectionPersonRow: View {
     let profile: UserProfile
     var body: some View {
         HStack {
-            Text(profile.initials).font(.headline).foregroundStyle(.white)
-                .frame(width: 48, height: 48).background(.teal, in: Circle())
+            Text(profile.initials).font(.headline).foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
+                .frame(width: 52, height: 52).background(CrossPathTheme.radarBackground, in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading) {
                 Text(profile.name).font(.headline)
                 Text(profile.profession).font(.subheadline).foregroundStyle(.secondary)

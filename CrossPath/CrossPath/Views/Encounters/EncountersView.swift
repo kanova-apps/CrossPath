@@ -123,6 +123,7 @@ struct EncountersView: View {
                 Section {
 
                     statisticsView
+                        .listRowBackground(Color.clear)
                 }
             }
 
@@ -151,6 +152,7 @@ struct EncountersView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tint(CrossPathTheme.accent)
         .transaction { transaction in
             transaction.animation = nil
             transaction.disablesAnimations = true
@@ -211,34 +213,36 @@ struct EncountersView: View {
 
     private var statisticsView: some View {
 
-        HStack(spacing: 0) {
+        CrossPathCard {
+            HStack(spacing: 0) {
 
-            statisticItem(
-                value: viewModel.totalEncounteredPeople,
-                title: "People met",
-                icon: "person.2.fill",
-                color: .teal
-            )
+                statisticItem(
+                    value: viewModel.totalEncounteredPeople,
+                    title: "People met",
+                    icon: "person.2.fill",
+                    color: CrossPathTheme.accent
+                )
 
-            Divider()
+                Divider()
 
-            statisticItem(
-                value: viewModel.todayEncounterCount,
-                title: "Today",
-                icon: "calendar",
-                color: .blue
-            )
+                statisticItem(
+                    value: viewModel.todayEncounterCount,
+                    title: "Today",
+                    icon: "calendar",
+                    color: .blue
+                )
 
-            Divider()
+                Divider()
 
-            statisticItem(
-                value: viewModel.strongEncounterCount,
-                title: "Strong matches",
-                icon: "sparkles",
-                color: .green
-            )
+                statisticItem(
+                    value: viewModel.strongEncounterCount,
+                    title: "Strong matches",
+                    icon: "sparkles",
+                    color: .green
+                )
+            }
+            .padding(.vertical, 8)
         }
-        .padding(.vertical, 8)
     }
 
     private func statisticItem(

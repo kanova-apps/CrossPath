@@ -32,43 +32,40 @@ struct ProfileView: View {
 
             avatarSection
 
-            Section("Networking Card") {
-                NavigationLink("My Card & QR Scanner") { NetworkingCardView() }
-            }
-
-            Section("Preferences") {
-                NavigationLink("Privacy & Security") { PrivacySettingsView() }
-                NavigationLink("Notification Settings") { NotificationSettingsView(service: viewModel.smartNotifications) }
-            }
-
-            Section("Insights") {
-                NavigationLink("Networking Insights") { NetworkingInsightsView(store: viewModel.networkingActivity) }
-            }
-
             profileCompletionSection
-
             availabilitySection
-
             personalInformationSection
-
             interestsSection
-
             connectionIntentSection
-
             networkingPreferencesSection
+            bluetoothSharingSection
+            saveSection
 
-            safetySection
-
-            Section("Contact sharing") {
-                NavigationLink("My contact details") { ContactSettingsView() }
+            Section("Networking tools") {
+                NavigationLink { NetworkingCardView() } label: {
+                    Label("My Card & QR Scanner", systemImage: "qrcode")
+                }
+                NavigationLink { ContactSettingsView() } label: {
+                    Label("My contact details", systemImage: "person.crop.rectangle")
+                }
+                NavigationLink { NetworkingInsightsView(store: viewModel.networkingActivity) } label: {
+                    Label("Networking Insights", systemImage: "chart.bar")
+                }
             }
+            Section("Preferences") {
+                NavigationLink { PrivacySettingsView() } label: {
+                    Label("Privacy & Security", systemImage: "lock.shield")
+                }
+                NavigationLink { NotificationSettingsView(service: viewModel.smartNotifications) } label: {
+                    Label("Notification Settings", systemImage: "bell")
+                }
+            }
+            safetySection
             privacySection
 
-            bluetoothSharingSection
-
-            saveSection
         }
         .navigationTitle("My Profile")
+        .tint(CrossPathTheme.accent)
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showAvailability) {
             NavigationStack {
@@ -146,33 +143,30 @@ struct ProfileView: View {
 
     private var avatarSection: some View {
         Section {
-            VStack(spacing: 12) {
-                Text(
-                    viewModel.profile.initials.isEmpty
-                        ? "?"
-                        : viewModel.profile.initials
-                )
-                .font(.largeTitle.bold())
-                .foregroundStyle(.white)
-                .frame(width: 100, height: 100)
-                .background(
-                    LinearGradient(
-                        colors: [.teal, .blue],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(Circle())
-
-                Text(
-                    viewModel.profile.name.isEmpty
-                        ? "Your profile"
-                        : viewModel.profile.name
-                )
-                .font(.title2.bold())
+            VStack(spacing: CrossPathTheme.Spacing.md) {
+                Text(viewModel.profile.initials.isEmpty ? "?" : viewModel.profile.initials)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(CrossPathTheme.radarBackground)
+                    .padding(CrossPathTheme.Spacing.lg)
+                    .frame(minWidth: 80, minHeight: 80)
+                    .background(Color(red: 0.25, green: 0.90, blue: 0.83), in: Circle())
+                    .accessibilityHidden(true)
+                Text(viewModel.profile.name.isEmpty ? "Your profile" : viewModel.profile.name)
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                if !viewModel.profile.profession.isEmpty {
+                    Text(viewModel.profile.profession)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+                Text("Make meaningful connections")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
             }
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.vertical)
+            .padding(CrossPathTheme.Spacing.xl)
+            .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
             .contentShape(Rectangle())
             .onTapGesture {
                 dismissKeyboard()
@@ -231,7 +225,7 @@ struct ProfileView: View {
                 Button(action: addInterest) {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(CrossPathTheme.accent)
                 }
                 .buttonStyle(.borderless)
                 .disabled(
@@ -287,7 +281,7 @@ struct ProfileView: View {
 
                         if viewModel.profile.intents.contains(intent) {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.teal)
+                                .foregroundStyle(CrossPathTheme.accent)
                         } else {
                             Image(systemName: "circle")
                                 .foregroundStyle(.secondary)
@@ -376,6 +370,7 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
+            .buttonStyle(CrossPathPrimaryButtonStyle())
             .disabled(!canSaveProfile)
         }
     }

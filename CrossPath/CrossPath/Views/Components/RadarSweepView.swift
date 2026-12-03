@@ -14,6 +14,8 @@ struct RadarSweepView: View {
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
+    private let glow = Color(red: 0.25, green: 0.90, blue: 0.83)
+
     private enum Configuration {
 
         static let duration: TimeInterval = 5
@@ -72,11 +74,11 @@ struct RadarSweepView: View {
                                 location: 0.72
                             ),
                             .init(
-                                color: .teal.opacity(0.05),
+                                color: glow.opacity(0.05),
                                 location: 0.80
                             ),
                             .init(
-                                color: .teal.opacity(0.35),
+                                color: glow.opacity(0.35),
                                 location: 1
                             )
                         ]),
@@ -87,7 +89,7 @@ struct RadarSweepView: View {
                 )
 
             Rectangle()
-                .fill(Color.teal.opacity(0.8))
+                .fill(glow.opacity(0.8))
                 .frame(
                     width: size / 2,
                     height: 2

@@ -73,6 +73,8 @@ struct NearbyProfileView: View {
 
             intentsSection
         }
+        .listStyle(.insetGrouped)
+        .tint(CrossPathTheme.accent)
         .navigationTitle("Nearby Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -110,52 +112,44 @@ struct NearbyProfileView: View {
 
     private var profileSection: some View {
         Section {
-            VStack(spacing: 10) {
-                Text(
-                    profile.initials.isEmpty
-                        ? "?"
-                        : profile.initials
-                )
-                .font(.largeTitle.bold())
-                .foregroundStyle(.white)
-                .frame(width: 100, height: 100)
-                .background(
-                    LinearGradient(
-                        colors: [.teal, .blue],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(Circle())
+            VStack(spacing: CrossPathTheme.Spacing.lg) {
+                VStack(spacing: CrossPathTheme.Spacing.md) {
+                    Text(profile.initials.isEmpty ? "?" : profile.initials)
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(CrossPathTheme.radarBackground)
+                        .frame(width: 88, height: 88)
+                        .background(Color(red: 0.25, green: 0.90, blue: 0.83), in: Circle())
+                        .accessibilityHidden(true)
 
-                Text(profile.name)
-                    .font(.title2.bold())
+                    Text(profile.name)
+                        .font(.title.bold())
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
 
-                if !profile.profession.isEmpty {
-                    Text(profile.profession)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !profile.profession.isEmpty {
+                        Text(profile.profession)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(CrossPathTheme.Spacing.xl)
+                .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
 
                 proximityView
 
                 if viewModel.connectionsEnabled {
                     ConnectionProfileActions(profile: profile)
                 }
-                
-                if isNearby,
 
-                   let intelligentMatch,
-
-                   intelligentMatch.hasGoalAlignment {
-
-                    GoalAlignmentBadge(
-                        alignment: intelligentMatch.goalAlignment
-                    )
+                if isNearby, let intelligentMatch, intelligentMatch.hasGoalAlignment {
+                    GoalAlignmentBadge(alignment: intelligentMatch.goalAlignment)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical)
+            .padding(.vertical, CrossPathTheme.Spacing.sm)
             .listRowBackground(Color.clear)
         }
     }
@@ -201,7 +195,7 @@ struct NearbyProfileView: View {
 
         switch currentUser.proximity {
         case .immediate:
-            return .teal
+            return CrossPathTheme.accent
 
         case .near:
             return .blue
@@ -267,6 +261,11 @@ struct NearbyProfileView: View {
     private var matchSection: some View {
 
         Section("Compatibility") {
+            if !isNearby {
+                Label("Based on the last available profile", systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             MatchBreakdownView(
                 result: intelligentMatch?

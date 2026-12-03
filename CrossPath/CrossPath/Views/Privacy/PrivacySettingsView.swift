@@ -7,6 +7,20 @@ struct PrivacySettingsView: View {
     @State private var confirmClear = false
     var body: some View {
         Form {
+            Section {
+                CrossPathCard {
+                    VStack(alignment: .leading, spacing: CrossPathTheme.Spacing.sm) {
+                        Image(systemName: "lock.shield")
+                            .font(.title2)
+                            .foregroundStyle(CrossPathTheme.accent)
+                            .accessibilityHidden(true)
+                        CrossPathSectionHeader(title: "Privacy & Security", subtitle: "Choose what you share and manage your local data.")
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
             Section("Bluetooth privacy") {
                 Toggle("Hide my profile", isOn: Binding(get: { viewModel.privacyHidden }, set: { viewModel.setPrivacyHidden($0) }))
                 Text("Hiding stops Bluetooth discovery. First-contact keys are not independently verified.").font(.footnote)
@@ -41,6 +55,7 @@ struct PrivacySettingsView: View {
             }
         }
         .navigationTitle("Privacy & Security")
+        .tint(CrossPathTheme.accent)
         .confirmationDialog("Clear activity history?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear history", role: .destructive) { viewModel.clearPrivacyActivity() }
         }

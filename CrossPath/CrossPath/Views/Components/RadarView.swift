@@ -16,11 +16,15 @@ struct RadarView: View {
     var onUserSelected: ((NearbyUser) -> Void)? = nil
 
 
+    private let glow = Color(red: 0.25, green: 0.90, blue: 0.83)
+
     // MARK: - Body
 
     var body: some View {
         VStack(spacing: 16) {
             radarContent
+                .padding(12)
+                .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
 
             statusView
 
@@ -90,8 +94,8 @@ struct RadarView: View {
             .fill(
                 RadialGradient(
                     colors: [
-                        .teal.opacity(0.18),
-                        .teal.opacity(0.02)
+                        glow.opacity(0.16),
+                        CrossPathTheme.radarBackground
                     ],
                     center: .center,
                     startRadius: 0,
@@ -111,7 +115,7 @@ struct RadarView: View {
             ForEach(1...3, id: \.self) { ring in
                 Circle()
                     .stroke(
-                        Color.teal.opacity(0.30),
+                        glow.opacity(0.38),
                         style: StrokeStyle(
                             lineWidth: 1,
                             dash: [4, 5]
@@ -141,7 +145,7 @@ struct RadarView: View {
                 )
             }
             .stroke(
-                Color.teal.opacity(0.15),
+                glow.opacity(0.20),
                 style: StrokeStyle(
                     lineWidth: 1,
                     dash: [4, 5]
@@ -166,9 +170,9 @@ struct RadarView: View {
                     weight: .bold
                 ))
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(CrossPathTheme.radarBackground)
         .frame(width: 52, height: 52)
-        .background(Color.teal)
+        .background(glow)
         .clipShape(Circle())
         .overlay {
             Circle()
@@ -202,7 +206,7 @@ struct RadarView: View {
                     size: 13,
                     weight: .bold
                 ))
-                .foregroundStyle(.white)
+                .foregroundStyle(CrossPathTheme.radarBackground)
                 .frame(width: 38, height: 38)
                 .background(proximityColor(for: user))
                 .clipShape(Circle())
@@ -224,10 +228,10 @@ struct RadarView: View {
                         size: 10,
                         weight: .semibold
                     ))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(.regularMaterial)
+                    .background(CrossPathTheme.radarBackground)
                     .clipShape(Capsule())
             }
             .frame(minWidth: 44, minHeight: 44)
@@ -259,7 +263,7 @@ struct RadarView: View {
 
         let maximumRadius = max(
             0,
-            size / 2 - 30
+            size / 2 - 38
         )
 
         let radius: CGFloat
@@ -306,13 +310,13 @@ struct RadarView: View {
     ) -> Color {
         switch user.proximity {
         case .immediate:
-            return .teal
+            return glow
 
         case .near:
-            return .blue
+            return Color(red: 0.45, green: 0.73, blue: 1)
 
         case .far:
-            return .orange
+            return Color(red: 1, green: 0.73, blue: 0.38)
         }
     }
 
@@ -377,17 +381,17 @@ struct RadarView: View {
             HStack(spacing: 18) {
                 legendItem(
                     title: "Very close",
-                    color: .teal
+                    color: glow
                 )
 
                 legendItem(
                     title: "Nearby",
-                    color: .blue
+                    color: Color(red: 0.45, green: 0.73, blue: 1)
                 )
 
                 legendItem(
                     title: "Within range",
-                    color: .orange
+                    color: Color(red: 1, green: 0.73, blue: 0.38)
                 )
             }
 

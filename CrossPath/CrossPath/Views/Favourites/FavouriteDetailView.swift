@@ -66,6 +66,7 @@ struct FavouriteDetailView: View {
             privacySection
         }
         .listStyle(.insetGrouped)
+        .tint(CrossPathTheme.accent)
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -102,7 +103,8 @@ struct FavouriteDetailView: View {
                 avatarView
 
                 Text(profile.name)
-                    .font(.title2.bold())
+                    .font(CrossPathTheme.Typography.screenTitle)
+                    .multilineTextAlignment(.center)
 
                 if !profile.profession.isEmpty {
 
@@ -129,15 +131,11 @@ struct FavouriteDetailView: View {
                 : profile.initials
         )
         .font(.largeTitle.bold())
-        .foregroundStyle(.white)
+        .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
         .frame(width: 100, height: 100)
         .background(
 
-            LinearGradient(
-                colors: [.teal, .blue],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
+            CrossPathTheme.radarBackground,
             in: Circle()
         )
     }

@@ -205,6 +205,7 @@ struct FavouritesView: View {
                 Section {
 
                     statisticsView
+                        .listRowBackground(Color.clear)
                 }
             }
 
@@ -220,6 +221,7 @@ struct FavouritesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tint(CrossPathTheme.accent)
         .transaction { transaction in
 
             transaction.animation = nil
@@ -296,30 +298,32 @@ struct FavouritesView: View {
 
     private var statisticsView: some View {
 
-        HStack(spacing: 14) {
+        CrossPathCard {
+            HStack(spacing: 14) {
 
-            Image(systemName: "heart.fill")
-                .font(.title2)
-                .foregroundStyle(.red)
-                .frame(width: 52, height: 52)
-                .background(
-                    Color.red.opacity(0.1),
-                    in: Circle()
-                )
+                Image(systemName: "heart.fill")
+                    .font(.title2)
+                    .foregroundStyle(.red)
+                    .frame(width: 52, height: 52)
+                    .background(
+                        Color.red.opacity(0.1),
+                        in: Circle()
+                    )
 
-            VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 5) {
 
-                Text(savedProfileTitle)
-                    .font(.headline)
+                    Text(savedProfileTitle)
+                        .font(.headline)
 
-                Text("Keep track of interesting people.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    Text("Keep track of interesting people.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
             }
-
-            Spacer()
+            .padding(.vertical, 8)
         }
-        .padding(.vertical, 8)
     }
 
     private var savedProfileTitle: String {

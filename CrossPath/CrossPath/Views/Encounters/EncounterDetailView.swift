@@ -47,6 +47,7 @@ struct EncounterDetailView: View {
             privacySection
         }
         .listStyle(.insetGrouped)
+        .tint(CrossPathTheme.accent)
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -92,19 +93,16 @@ struct EncounterDetailView: View {
                         : profile.initials
                 )
                 .font(.largeTitle.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
                 .frame(width: 84, height: 84)
                 .background(
-                    LinearGradient(
-                        colors: [.teal, .blue],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
+                    CrossPathTheme.radarBackground,
                     in: Circle()
                 )
 
                 Text(profile.name)
-                    .font(.title2.bold())
+                    .font(CrossPathTheme.Typography.screenTitle)
+                    .multilineTextAlignment(.center)
 
                 if !profile.profession.isEmpty {
 
@@ -142,7 +140,7 @@ struct EncounterDetailView: View {
                 Text("\(currentEncounter.matchScore)%")
                     .font(.largeTitle.bold())
                     .monospacedDigit()
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(CrossPathTheme.accent)
 
                 VStack(alignment: .leading, spacing: 5) {
 

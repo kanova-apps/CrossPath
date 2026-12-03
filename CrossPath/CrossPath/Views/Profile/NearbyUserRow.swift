@@ -15,7 +15,7 @@ struct NearbyUserRow: View {
 
     var body: some View {
 
-        HStack(spacing: 14) {
+        HStack(spacing: CrossPathTheme.Spacing.md) {
 
             avatar
 
@@ -36,7 +36,7 @@ struct NearbyUserRow: View {
                     systemImage: "location.circle"
                 )
                 .font(.caption)
-                .foregroundStyle(.teal)
+                .foregroundStyle(CrossPathTheme.accent)
 
                 if goalAlignment != .none {
 
@@ -65,12 +65,12 @@ struct NearbyUserRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(16)
+        .padding(CrossPathTheme.Spacing.lg)
         .background(
-            Color.secondary.opacity(0.07)
+            CrossPathTheme.surface
         )
         .clipShape(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: CrossPathTheme.Radius.card)
         )
     }
 
@@ -78,18 +78,19 @@ struct NearbyUserRow: View {
 
     private var avatar: some View {
 
-        Text(user.profile.initials)
+        Text(user.profile.initials.isEmpty ? "?" : user.profile.initials)
             .font(.title3.bold())
             .foregroundStyle(.white)
             .frame(width: 56, height: 56)
             .background(
                 LinearGradient(
-                    colors: [.teal, .blue],
+                    colors: [CrossPathTheme.radarBackground, Color(red: 0.08, green: 0.28, blue: 0.32)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
             .clipShape(Circle())
+            .accessibilityHidden(true)
     }
 
     // MARK: - Match Color
@@ -102,7 +103,7 @@ struct NearbyUserRow: View {
             return .green
 
         case .strong:
-            return .teal
+            return CrossPathTheme.accent
 
         case .good:
             return .blue

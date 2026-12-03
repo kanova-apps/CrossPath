@@ -13,7 +13,7 @@ struct EncounterRow: View {
 
     var body: some View {
 
-        HStack(spacing: 12) {
+        HStack(spacing: CrossPathTheme.Spacing.md) {
 
             avatarView
 
@@ -23,7 +23,7 @@ struct EncounterRow: View {
 
             matchScoreView
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, CrossPathTheme.Spacing.md)
         .contentShape(Rectangle())
     }
 
@@ -37,16 +37,13 @@ struct EncounterRow: View {
                 : encounter.profile.initials
         )
         .font(.headline)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
         .frame(width: 52, height: 52)
         .background(
-            LinearGradient(
-                colors: [.teal, .blue],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
+            CrossPathTheme.radarBackground,
             in: Circle()
         )
+        .accessibilityHidden(true)
     }
 
     // MARK: - Information
@@ -107,6 +104,10 @@ struct EncounterRow: View {
                 .foregroundStyle(.secondary)
         }
         .frame(minWidth: 52)
+        .padding(CrossPathTheme.Spacing.sm)
+        .background(matchColor.opacity(0.09), in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.small))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(encounter.matchScore) percent match")
     }
 
     // MARK: - Color
@@ -119,7 +120,7 @@ struct EncounterRow: View {
             return .green
 
         case 75..<90:
-            return .teal
+            return CrossPathTheme.accent
 
         case 60..<75:
             return .blue

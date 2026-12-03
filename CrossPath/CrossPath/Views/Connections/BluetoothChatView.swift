@@ -24,8 +24,10 @@ struct BluetoothChatView: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            Label("Encrypted Bluetooth chat", systemImage: "lock.shield")
-                .font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+            Label("Encrypted Bluetooth chat", systemImage: "lock.shield.fill")
+                .font(.caption.weight(.semibold)).foregroundStyle(CrossPathTheme.accent)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(CrossPathTheme.accent.opacity(0.10), in: Capsule()).padding(.top, 8)
             Text(viewModel.isDiscovering ? "Discovery active · delivery requires a nearby peer" : "Discovery stopped · messages can queue until discovery resumes")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(8)
             if !authorized {
@@ -42,6 +44,7 @@ struct BluetoothChatView: View {
                         }.padding()
                     }
                     .defaultScrollAnchor(.bottom)
+                    .background(CrossPathTheme.background)
                     .onChange(of: entries.last?.id) { _, id in
                         if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
                     }
@@ -78,12 +81,13 @@ struct BluetoothChatView: View {
                     if !draft.isEmpty && !validDraft {
                         Text("Message is empty or exceeds the encoded Bluetooth payload limit.").font(.caption2).foregroundStyle(.secondary)
                     }
-                }.padding()
+                }.padding(CrossPathTheme.Spacing.lg)
+                    .background(CrossPathTheme.surface)
             }
         }
         .navigationTitle(connection.profile.name)
         .navigationBarTitleDisplayMode(.inline)
-        .tint(.teal)
+        .tint(CrossPathTheme.accent)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -145,12 +149,13 @@ struct BluetoothChatView: View {
                 Text(entry.message.text ?? "")
                     .foregroundStyle(outgoing ? Color.white : Color.primary)
                     .padding(12)
-                    .background(outgoing ? Color.teal : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    .background(outgoing ? Color(red: 0, green: 0.38, blue: 0.35) : CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 16))
                     .textSelection(.enabled)
                 Text(entry.message.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption2).foregroundStyle(.secondary)
                 if outgoing {
-                    Text(status(entry.status)).font(.caption2).foregroundStyle(.secondary)
+                    Label(status(entry.status), systemImage: statusIcon(entry.status))
+                        .font(.caption2).foregroundStyle(entry.status == .failed ? Color.orange : Color.secondary)
                     if entry.status == .failed {
                         Button("Retry") {
                             do { try viewModel.retryChat(entry.id, peer: peer, request: request); actionError = nil }
@@ -160,6 +165,15 @@ struct BluetoothChatView: View {
                 }
             }
             if !outgoing { Spacer(minLength: 44) }
+        }
+    }
+    private func statusIcon(_ status: BluetoothChatDeliveryStatus) -> String {
+        switch status {
+        case .queued: "clock"
+        case .awaitingAcknowledgment: "arrow.up.circle"
+        case .delivered: "checkmark.circle.fill"
+        case .failed: "exclamationmark.circle"
+        case .received: "arrow.down.circle"
         }
     }
     private func status(_ status: BluetoothChatDeliveryStatus) -> String {

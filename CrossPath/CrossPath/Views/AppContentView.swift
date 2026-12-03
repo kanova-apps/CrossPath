@@ -12,6 +12,8 @@ struct AppContentView: View {
     @EnvironmentObject
     private var viewModel: DiscoveryViewModel
 
+    @AppStorage("crosspath.onboarding.completed.v1") private var onboardingCompleted = false
+
     @State private var selectedTab: Tab = .discover
 
     private enum Tab: Hashable {
@@ -25,6 +27,20 @@ struct AppContentView: View {
 
     var body: some View {
 
+        Group {
+            if !onboardingCompleted && !viewModel.profile.isValid {
+                CrossPathOnboardingView {
+                    selectedTab = .profile
+                    onboardingCompleted = true
+                }
+            } else {
+                mainTabs
+            }
+        }
+        .tint(CrossPathTheme.accent)
+    }
+
+    private var mainTabs: some View {
         TabView(selection: $selectedTab) {
 
             NavigationStack {
@@ -86,7 +102,7 @@ struct AppContentView: View {
             }
             .tag(Tab.profile)
         }
-        .tint(.teal)
+        .tint(CrossPathTheme.accent)
         .onAppear {
 
             if !viewModel.profile.isValid {

@@ -27,7 +27,7 @@ struct FavouriteRow: View {
 
     var body: some View {
 
-        HStack(spacing: 12) {
+        HStack(spacing: CrossPathTheme.Spacing.md) {
 
             avatarView
 
@@ -37,7 +37,7 @@ struct FavouriteRow: View {
 
             matchScoreView
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, CrossPathTheme.Spacing.md)
         .contentShape(Rectangle())
     }
 
@@ -51,15 +51,11 @@ struct FavouriteRow: View {
                 : profile.initials
         )
         .font(.headline)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
         .frame(width: 52, height: 52)
         .background(
 
-            LinearGradient(
-                colors: [.teal, .blue],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
+            CrossPathTheme.radarBackground,
             in: Circle()
         )
         .accessibilityHidden(true)
@@ -168,6 +164,8 @@ struct FavouriteRow: View {
                 .foregroundStyle(.secondary)
         }
         .frame(minWidth: 52)
+        .padding(CrossPathTheme.Spacing.sm)
+        .background(matchColor.opacity(0.09), in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.small))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(favourite.matchScore) percent match"
