@@ -32,7 +32,7 @@ struct NearbyUserRow: View {
                 }
 
                 Label(
-                    user.proximity.title,
+                    user.proximityTitle,
                     systemImage: "location.circle"
                 )
                 .font(.caption)

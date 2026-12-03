@@ -184,7 +184,7 @@ struct NearbyProfileView: View {
 
     private var proximityTitle: String {
         isNearby
-            ? currentUser.proximity.title
+            ? currentUser.proximityTitle
             : "No longer detected"
     }
 

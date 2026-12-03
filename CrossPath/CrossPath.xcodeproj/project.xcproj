@@ -67,6 +67,7 @@
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.social-networking",
         "INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription": "CrossPath uses Bluetooth to discover nearby participating users and share your profile when you enable discovery.",
         "INFOPLIST_KEY_NSCameraUsageDescription": "CrossPath uses your camera to scan networking cards shared by other users.",
+        "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "CrossPath uses your local network to discover nearby participating devices when you enable local discovery.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",

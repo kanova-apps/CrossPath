@@ -201,7 +201,7 @@ final class DiscoveryViewModel: ObservableObject {
         else { profileSharingPolicy.hiddenFields.insert(field) }
         UserDefaults.standard.set(profileSharingPolicy.hiddenFields.map(\.rawValue).sorted(),
                                   forKey: "crosspath.privacy.hiddenFields")
-        discoveryService.updateProfile(discoveryProfile)
+        discoveryCoordinator.updateProfile(discoveryProfile)
     }
 
     func setPrivacyHidden(_ hidden: Bool) {
@@ -259,9 +259,9 @@ final class DiscoveryViewModel: ObservableObject {
         eventSeen.removeAll(); eventStrong.removeAll()
         eventObjectives = goals
         activeEvent = event
-        discoveryService.updateProfile(discoveryProfile)
+        discoveryCoordinator.updateProfile(discoveryProfile)
         clearIntelligentMatching()
-        updateMatches(discoveryService.nearbyUsers)
+        updateMatches(discoveryCoordinator.nearbyUsers)
         eventExpiryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(max(0, event.endsAt.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
@@ -289,9 +289,9 @@ final class DiscoveryViewModel: ObservableObject {
         }
         activeEvent = nil; eventObjectives = []; eventOwner = nil; eventJoinedAt = nil
         eventSeen.removeAll(); eventStrong.removeAll()
-        discoveryService.updateProfile(discoveryProfile)
+        discoveryCoordinator.updateProfile(discoveryProfile)
         clearIntelligentMatching()
-        updateMatches(discoveryService.nearbyUsers)
+        updateMatches(discoveryCoordinator.nearbyUsers)
     }
 
     func clearEventHistory() {
@@ -398,6 +398,10 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func connect(to remote: UserProfile) {
+        if discoveryCoordinator.nearbyUsers.contains(where: { $0.profile.id == remote.id && $0.discoverySource == .localNetwork }) {
+            errorMessage = "Wi-Fi discovery is available, but connection requests require Bluetooth."
+            return
+        }
         performConnectionAction { _ = try $0.sendRequest(to: remote) }
     }
 
@@ -411,6 +415,9 @@ final class DiscoveryViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    @Published var bluetoothDiscoveryEnabled = true
+    @Published var wifiDiscoveryEnabled = false
+    private let discoveryCoordinator: DiscoveryCoordinator
     private let discoveryService: any BluetoothDiscoveryProtocol
 
     private let profileStore: ProfileStore
@@ -457,7 +464,11 @@ final class DiscoveryViewModel: ObservableObject {
         intelligentMatchingCoordinator:(any IntelligentMatchingCoordinatorProtocol)? = nil
     ) {
 
-        self.discoveryService = discoveryService ?? BluetoothDiscoveryService()
+        let bluetoothService = discoveryService ?? BluetoothDiscoveryService()
+        self.discoveryService = bluetoothService
+        let blocked = blockedProfileService ?? BlockedProfileService()
+        let wifi = LocalNetworkDiscoveryProvider(allowFirstContact: true, allowed: { id in !blocked.isBlocked(id) })
+        self.discoveryCoordinator = DiscoveryCoordinator(providers: [BluetoothDiscoveryProvider(service: bluetoothService), wifi])
 
         self.profileStore = profileStore ?? ProfileStore()
 
@@ -467,7 +478,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         self.favouriteService = favouriteService ?? FavouriteService()
 
-        self.blockedProfileService =  blockedProfileService ?? BlockedProfileService()
+        self.blockedProfileService = blocked
 
         self.intelligentMatchingCoordinator =  intelligentMatchingCoordinator ??  IntelligentMatchingCoordinator()
 
@@ -586,8 +597,11 @@ final class DiscoveryViewModel: ObservableObject {
             return
         }
 
-        guard bluetoothState == .poweredOn else {
-            errorMessage = "Bluetooth is not ready."
+        var sources = Set<DiscoverySource>()
+        if bluetoothDiscoveryEnabled && bluetoothState == .poweredOn { sources.insert(.bluetooth) }
+        if wifiDiscoveryEnabled { sources.insert(.localNetwork) }
+        guard !sources.isEmpty else {
+            errorMessage = "Enable Wi-Fi discovery or turn on Bluetooth."
             return
         }
 
@@ -597,7 +611,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         isStartingDiscovery = true
 
-        discoveryService.startDiscovery(profile: discoveryProfile)
+        discoveryCoordinator.startDiscovery(profile: discoveryProfile, sources: sources)
     }
 
     func stopDiscovery() {
@@ -608,7 +622,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         sessionService.stop()
 
-        discoveryService.stopDiscovery()
+        discoveryCoordinator.stopDiscovery()
 
         clearIntelligentMatching()
 
@@ -688,9 +702,9 @@ final class DiscoveryViewModel: ObservableObject {
         }
 
         configureConnections()
-        discoveryService.updateProfile(discoveryProfile)
+        discoveryCoordinator.updateProfile(discoveryProfile)
 
-        updateMatches(discoveryService.nearbyUsers)
+        updateMatches(discoveryCoordinator.nearbyUsers)
 
         return true
     }
@@ -745,7 +759,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         // MARK: - Nearby Users
 
-        discoveryService.nearbyUsersPublisher
+        discoveryCoordinator.nearbyUsersPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -755,7 +769,7 @@ final class DiscoveryViewModel: ObservableObject {
                 }
 
                 self.updateMatches(
-                    self.discoveryService.nearbyUsers
+                    self.discoveryCoordinator.nearbyUsers
                 )
             }
             .store(in: &cancellables)
@@ -769,20 +783,20 @@ final class DiscoveryViewModel: ObservableObject {
             .sink { [weak self] _ in
 
                 guard let self,
-                      self.discoveryService.isDiscovering else {
+                      self.discoveryCoordinator.isDiscovering else {
 
                     return
                 }
 
                 self.updateMatches(
-                    self.discoveryService.nearbyUsers
+                    self.discoveryCoordinator.nearbyUsers
                 )
             }
             .store(in: &cancellables)
 
         // MARK: - Discovery State
 
-        discoveryService.isDiscoveringPublisher
+        discoveryCoordinator.isDiscoveringPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isActive in
@@ -800,7 +814,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         // MARK: - Error Handling
 
-        discoveryService.errorMessagePublisher
+        discoveryCoordinator.errorMessagePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
 
@@ -885,7 +899,7 @@ final class DiscoveryViewModel: ObservableObject {
             }
 
             updateMatches(
-                discoveryService.nearbyUsers
+                discoveryCoordinator.nearbyUsers
             )
 
         } else if wasDiscovering {
@@ -900,7 +914,7 @@ final class DiscoveryViewModel: ObservableObject {
         _ users: [NearbyUser]
     ) {
 
-        guard discoveryService.isDiscovering else {
+        guard discoveryCoordinator.isDiscovering else {
 
             let hadMatchingState =
                 lastMatchingRequestSignature != nil ||
@@ -1176,7 +1190,7 @@ final class DiscoveryViewModel: ObservableObject {
         // MARK: - Refresh Matching
 
         updateMatches(
-            discoveryService.nearbyUsers
+            discoveryCoordinator.nearbyUsers
         )
 
         return true
@@ -1196,10 +1210,10 @@ final class DiscoveryViewModel: ObservableObject {
 
         connectionService?.refreshManagementSnapshot()
 
-        if discoveryService.isDiscovering {
+        if discoveryCoordinator.isDiscovering {
 
             updateMatches(
-                discoveryService.nearbyUsers
+                discoveryCoordinator.nearbyUsers
             )
         }
 
@@ -1380,7 +1394,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         refreshFilteredUsers()
 
-        if updateHistory, isApplicationActive, isDiscovering, discoveryService.isDiscovering {
+        if updateHistory, isApplicationActive, isDiscovering, discoveryCoordinator.isDiscovering {
             for user in sortedUsers where !isBlocked(user.profile.id) {
                 let result = intelligentMatch(for: user)
                 if privacyAnalytics { networkingActivity.record(owner: profile.id, profileID: user.profile.id, score: result?.score ?? user.matchScore, types: Set(result?.opportunities.map { $0.type.rawValue } ?? [])) }
@@ -1394,7 +1408,7 @@ final class DiscoveryViewModel: ObservableObject {
         guard updateHistory,
               usersChanged,
               isDiscovering,
-              discoveryService.isDiscovering else {
+              discoveryCoordinator.isDiscovering else {
 
             return
         }
@@ -1408,7 +1422,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         guard isApplicationActive,
               isDiscovering,
-              discoveryService.isDiscovering else {
+              discoveryCoordinator.isDiscovering else {
 
             return
         }
@@ -1466,7 +1480,7 @@ final class DiscoveryViewModel: ObservableObject {
 
         guard isApplicationActive,
               isDiscovering,
-              discoveryService.isDiscovering else {
+              discoveryCoordinator.isDiscovering else {
 
             return
         }
@@ -1482,7 +1496,7 @@ final class DiscoveryViewModel: ObservableObject {
         let activeUsers = profileDeduplicationService
             .deduplicate(
                 blockedProfileService
-                    .filter(discoveryService.nearbyUsers)
+                    .filter(discoveryCoordinator.nearbyUsers)
                     .filter {
                         $0.profile.id != profile.id
                     }
@@ -1654,13 +1668,13 @@ final class DiscoveryViewModel: ObservableObject {
         refreshEncounters()
 
         guard isDiscovering,
-              discoveryService.isDiscovering else {
+              discoveryCoordinator.isDiscovering else {
 
             return
         }
 
         updateMatches(
-            discoveryService.nearbyUsers
+            discoveryCoordinator.nearbyUsers
         )
     }
     
@@ -1690,7 +1704,7 @@ final class DiscoveryViewModel: ObservableObject {
         matchCacheService.clear()
 
         guard isDiscovering,
-              discoveryService.isDiscovering else {
+              discoveryCoordinator.isDiscovering else {
 
             return
         }

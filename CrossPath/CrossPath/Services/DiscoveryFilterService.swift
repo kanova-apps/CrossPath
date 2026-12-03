@@ -110,7 +110,7 @@ nonisolated struct DiscoveryFilterService {
             return true
         }
 
-        return user.proximity == proximity
+        return user.discoverySource == .bluetooth && user.proximity == proximity
     }
 
     // MARK: - Shared Interests

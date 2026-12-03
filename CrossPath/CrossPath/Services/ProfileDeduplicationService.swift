@@ -49,7 +49,13 @@ nonisolated struct ProfileDeduplicationService: Sendable {
 
         // Prefer the strongest Bluetooth signal.
 
-        if candidate.rssi != existingUser.rssi {
+        if candidate.discoverySource != existingUser.discoverySource {
+            // Preserve the Bluetooth peer identifier for existing transport operations.
+            if candidate.discoverySource == .bluetooth { return true }
+            if existingUser.discoverySource == .bluetooth { return false }
+        }
+
+        if candidate.discoverySource == .bluetooth, existingUser.discoverySource == .bluetooth, candidate.rssi != existingUser.rssi {
 
             return candidate.rssi > existingUser.rssi
         }

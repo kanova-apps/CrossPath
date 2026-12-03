@@ -322,6 +322,15 @@ struct DiscoveryView: View {
 
             discoveryStatusView
 
+            Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
+                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
+            Toggle("Wi-Fi discovery (experimental)", isOn: $viewModel.wifiDiscoveryEnabled)
+                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
+            if viewModel.wifiDiscoveryEnabled {
+                Text("Shares your permitted profile with participating devices on this network. Unknown identities are not independently verified.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Label(
                 viewModel.bluetoothStatus,
                 systemImage: "antenna.radiowaves.left.and.right"
@@ -358,7 +367,7 @@ struct DiscoveryView: View {
                 viewModel.isDiscovering
                     ? "Your profile is visible to nearby users."
                     : viewModel.isStartingDiscovery
-                        ? "Preparing Bluetooth discovery..."
+                        ? "Preparing discovery..."
                         : "Your profile is currently hidden."
             )
             .font(.caption)
@@ -511,7 +520,7 @@ struct DiscoveryView: View {
             } else {
 
                 RadarView(
-                    users: viewModel.filteredUsers,
+                    users: viewModel.filteredUsers.filter { $0.discoverySource == .bluetooth },
                     isDiscovering: viewModel.isDiscovering
                 ) { user in
                     selectedUser = user
@@ -780,12 +789,13 @@ struct DiscoveryView: View {
     private func proximityTitle(
         for user: NearbyUser
     ) -> String {
-        user.proximity.title
+        user.proximityTitle
     }
 
     private func proximityColor(
         for user: NearbyUser
     ) -> Color {
+        if user.discoverySource == .localNetwork { return .secondary }
         switch user.proximity {
         case .immediate:
             return .teal

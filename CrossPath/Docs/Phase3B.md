@@ -1,0 +1,8 @@
+# Phase 3B — verified-peer TCP exchange foundation
+Add the Swift file to the app target. No existing files are replaced. Requires Phase 3A and the original security classes. This is not yet a runnable Bonjour profile-discovery feature: Phase 3A cancels inbound connections and is intentionally unchanged.
+
+The caller must supply an unstarted NWConnection, independently verified peer UUID on both ends, opposite initiator roles, the existing DeviceIdentityService and TrustedPeerStore for the local profile, a live visibility/block check, and a closure returning a freshly policy-filtered profile. Never pass an unfiltered profile. Use a single exchange object per connection. Call cancel on visibility change, block, background or session stop. Do not publish results without rechecking current visibility and block state. Limit concurrent accepted connections at the listener in the integration phase.
+
+Reuses SecureHandshakeService and SecureSession (signed ephemeral key agreement, AES-GCM and sequence checks) and BluetoothProfileCodec (512 byte profile limit). Two-byte big-endian length prefix; maximum 548 bytes. No automatic first-contact trust or identity exchange. Unknown peers are intentionally rejected; a future first-contact design needs explicit trust semantics and cannot claim independent identity verification.
+
+Validation: Swift parser only, not Xcode type checking or device testing. Test on two devices with independently verified keys: successful exchange, wrong key, unknown peer, blocked peer, hidden fields, replay, oversized frame, truncated frame, cancellation, timeout, and background stop. Do not ship before integration and security review.

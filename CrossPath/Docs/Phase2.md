@@ -1,0 +1,7 @@
+# CrossPath Phase 2 — integration patch
+
+Merge the CrossPath and CrossPathTests directories into the corresponding directories beside your existing Xcode project. Three existing Swift files are replaced; the remaining Swift files are new. Commit your baseline first. Ensure new files belong to the app/test targets respectively. The uploaded archive contains project.xcproj rather than a conventional project.pbxproj, so this package intentionally does not replace your project metadata.
+
+This is a Bluetooth-first integration scaffold: the coordinator and provider abstraction are wired into DiscoveryViewModel, while Bluetooth-specific validation, permissions, chat and contact exchange remain on the original service. Only Bluetooth is registered. Future providers must authenticate identities before aggregation; UUID matching is not authentication. Legacy RSSI filters, encounter storage and radar remain Bluetooth-only and must be adapted before enabling non-Bluetooth providers. Provider startup/error races and multi-provider session semantics require device testing before Phase 3. No Wi-Fi or GPS discovery is implemented here.
+
+Validation: Swift parser check only (if available); no Xcode build or device testing. Run existing tests, new aggregator tests, then verify start/stop, session expiry, blocked users, profile updates, secure chat and contact exchange on two devices. Do not ship before validation.

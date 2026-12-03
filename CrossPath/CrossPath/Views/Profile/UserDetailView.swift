@@ -71,7 +71,7 @@ struct UserDetailView: View {
                 .foregroundStyle(.secondary)
 
             Label(
-                currentUser.proximity.title,
+                currentUser.proximityTitle,
                 systemImage: "location.circle.fill"
             )
             .font(.subheadline)
