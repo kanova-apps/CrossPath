@@ -22,69 +22,93 @@ struct CrossPathApp: App {
     private let notificationDelegate = CrossPathNotificationDelegate()
 
     var body: some Scene {
-
         WindowGroup {
-
             Group {
                 if viewModel.personalDataResetInProgress {
+
                     ResetRecoveryView()
+
                 } else {
-                    AppContentView()
+
+                    CrossPathLaunchView {
+                        AppContentView()
+                    }
+
                 }
             }
-                .environmentObject(viewModel)
-                .onAppear { UNUserNotificationCenter.current().delegate = notificationDelegate }
-                .onChange(of: scenePhase) { _, newPhase in
+            .environmentObject(viewModel)
+            .onAppear {
+                UNUserNotificationCenter.current().delegate =
+                    notificationDelegate
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                switch newPhase {
 
-                    switch newPhase {
+                case .active:
+                    viewModel.handleApplicationDidBecomeActive()
 
-                    case .active:
+                case .background:
+                    viewModel.handleApplicationDidEnterBackground()
 
-                        viewModel.handleApplicationDidBecomeActive()
+                case .inactive:
+                    break
 
-                    case .background:
-
-                        viewModel.handleApplicationDidEnterBackground()
-
-                    case .inactive:
-
-                        break
-
-                    @unknown default:
-
-                        break
-                    }
+                @unknown default:
+                    break
                 }
-                .onReceive(
-                    NotificationCenter.default.publisher(
-                        for: UIApplication.didReceiveMemoryWarningNotification
-                    )
-                ) { _ in
-
-                    viewModel.handleMemoryWarning()
-                }
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: UIApplication.didReceiveMemoryWarningNotification
+                )
+            ) { _ in
+                viewModel.handleMemoryWarning()
+            }
         }
     }
 }
 
+// MARK: - Reset Recovery
 
 private struct ResetRecoveryView: View {
-    @EnvironmentObject private var viewModel: DiscoveryViewModel
+
+    @EnvironmentObject
+    private var viewModel: DiscoveryViewModel
+
     @State private var error = ""
+
     var body: some View {
         VStack(spacing: 16) {
+
             if viewModel.personalDataResetCompleted {
-                Text("Local data deleted").font(.headline)
+
+                Text("Local data deleted")
+                    .font(.headline)
+
                 Text("Close and reopen CrossPath to start fresh.")
+
             } else {
-                Text("Finish deleting local data").font(.headline)
+
+                Text("Finish deleting local data")
+                    .font(.headline)
+
                 Text("Discovery is disabled until deletion finishes.")
+
                 Button("Retry deletion", role: .destructive) {
-                    do { try viewModel.deletePersonalData(); error = "" }
-                    catch { self.error = error.localizedDescription }
+                    do {
+                        try viewModel.deletePersonalData()
+                        error = ""
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+
+                if !error.isEmpty {
+                    Text(error)
+                        .foregroundStyle(.red)
+                }
             }
-        }.padding()
+        }
+        .padding()
     }
 }
