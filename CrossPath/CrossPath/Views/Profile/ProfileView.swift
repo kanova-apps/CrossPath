@@ -51,6 +51,16 @@ struct ProfileView: View {
                 NavigationLink { NetworkingInsightsView(store: viewModel.networkingActivity) } label: {
                     Label("Networking Insights", systemImage: "chart.bar")
                 }
+                #if DEBUG
+                NavigationLink {
+                    AdvancedProximityView()
+                } label: {
+                    Label(
+                        "Advanced Proximity",
+                        systemImage: "wave.3.right"
+                    )
+                }
+                #endif
             }
             Section("Preferences") {
                 
