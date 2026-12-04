@@ -91,7 +91,7 @@ struct NearbyProfileView: View {
 
             ToolbarItemGroup(placement: .topBarTrailing) {
 
-                ProfileSafetyMenu(profile: profile)
+                ProfileSafetyMenu(profile: profile, source: currentUser.discoverySource == .bluetooth ? "bluetooth" : nil)
 
                 Button("Done") {
 

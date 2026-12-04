@@ -118,7 +118,7 @@ struct BluetoothChatView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Stops future communication and attempts to remove local chat and received contact details. Previously shared information cannot be recalled.") }
         .sheet(isPresented: $showReport) {
-            NavigationStack { ReportUserView(profile: connection.profile) }
+            NavigationStack { ReportUserView(profile: connection.profile, source: "bluetooth") }
                 .environmentObject(viewModel)
         }
         .sheet(isPresented: $showContacts) {

@@ -6,6 +6,9 @@ struct ReportUserView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     let profile: UserProfile
+    var source: String? = nil
+    @State private var submitting = false
+    @State private var receipt: UUID?
     @State private var reason: ReportReason = .harassment
     @State private var details = ""
     @State private var consent = false
@@ -25,11 +28,12 @@ struct ReportUserView: View {
                     ForEach(ReportReason.allCases) { item in
                         Text(item.title).tag(item)
                     }
-                }
+                }.disabled(submitting || receipt != nil)
             }
             Section("Additional Details") {
                 TextField("Describe what happened", text: $details, axis: .vertical)
                     .lineLimit(4...8)
+                    .disabled(submitting || receipt != nil)
                     .onChange(of: details) { _, value in
                         if value.count > 500 { details = String(value.prefix(500)) }
                         consent = false
@@ -43,20 +47,38 @@ struct ReportUserView: View {
                 Text(AppConfiguration.supportEmail)
                 Text(draft).font(.footnote).textSelection(.enabled)
                 Toggle("I agree to share this report with Kanova Support", isOn: $consent)
-                Text("Your email app will open with a draft. You must send it yourself. CrossPath cannot confirm delivery. Keep the report ID for follow-up.").font(.caption)
+                Text("Online reporting sends the profile ID, reason, details and discovery source to Kanova Support. Email is a manual fallback and does not confirm delivery.").font(.caption)
             }
             Section {
+                Button {
+                    guard consent, let source else { return }
+                    submitting = true
+                    status = ""
+                    Task {
+                        defer { submitting = false }
+                        do {
+                            let result = try await SafetyReportingService.shared.submit(profileID: profile.id, reason: reason, details: details, source: source, reportID: reportID)
+                            receipt = result.report_id
+                            status = "Report received. Reference: \(result.report_id.uuidString)"
+                        } catch {
+                            status = error.localizedDescription
+                        }
+                    }
+                } label: {
+                    if submitting { ProgressView() } else { Text("Submit Report") }
+                }.disabled(!consent || submitting || receipt != nil || source == nil)
+                if source == nil { Text("Online reporting is unavailable for this discovery source. Use the email fallback.").font(.caption) }
                 Button("Open Email Draft") {
                     guard consent, let url = ReportService.mailURL(body: draft) else { return }
                     openURL(url) { accepted in
                         status = accepted ? "Email app opened. Send the draft to complete your report." : "Unable to open an email app. Copy the report and send it manually."
                     }
-                }.disabled(!consent)
+                }.disabled(!consent || submitting)
                 Button("Copy Report") {
                     guard consent else { return }
                     UIPasteboard.general.string = draft
                     status = "Report copied. Email it to \(AppConfiguration.supportEmail)."
-                }.disabled(!consent)
+                }.disabled(!consent || submitting)
                 if !status.isEmpty { Text(status).font(.footnote) }
             }
             Section("Protect yourself") {
@@ -72,8 +94,9 @@ struct ReportUserView: View {
             status = ""
             reportID = UUID()
         }
+        .interactiveDismissDisabled(submitting)
         .navigationTitle("Report User")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() }.disabled(submitting) } }
     }
 }

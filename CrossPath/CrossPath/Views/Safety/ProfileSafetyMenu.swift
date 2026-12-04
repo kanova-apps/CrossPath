@@ -13,6 +13,7 @@ struct ProfileSafetyMenu: View {
     private var viewModel: DiscoveryViewModel
 
     let profile: UserProfile
+    var source: String? = nil
 
     @State private var showBlockConfirmation = false
 
@@ -87,7 +88,7 @@ struct ProfileSafetyMenu: View {
 
             NavigationStack {
 
-                ReportUserView(profile: profile)
+                ReportUserView(profile: profile, source: source)
             }
             .environmentObject(viewModel)
         }

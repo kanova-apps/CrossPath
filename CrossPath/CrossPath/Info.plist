@@ -15,6 +15,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>CrossPathSafetyPublishableKey</key>
+	<string>sb_publishable_y0ZW0F7Stj1_ZPzmjeIGHg_hn6Igf16</string>
 	<key>CrossPathSupabaseKey</key>
 	<string>$(CROSSPATH_SUPABASE_KEY)</string>
 	<key>CrossPathSupabaseURL</key>
