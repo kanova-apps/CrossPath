@@ -9,6 +9,7 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
     @Published var location: CLLocation?
     @Published var message = ""
     private var active = false
+    private var lastRetry = Date.distantPast
     @Published private(set) var authorizationUnavailable = false
     var authorized: Bool {
         manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse
@@ -31,6 +32,7 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
     }
     func start() {
         active = true
+        lastRetry = .distantPast
         message = ""
         location = nil
         authorizationUnavailable = false
@@ -38,7 +40,8 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         updateAuthorization()
     }
     func retryFix() {
-        guard active, authorized else { return }
+        guard active, authorized, Date().timeIntervalSince(lastRetry) >= 30 else { return }
+        lastRetry = Date()
         manager.stopUpdatingLocation()
         manager.startUpdatingLocation()
     }
@@ -66,7 +69,7 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor [weak self] in guard let self, self.active else { return }; self.location = nil; self.message = message }
+        Task { @MainActor [weak self] in guard let self, self.active else { return }; if self.usableFix == nil { self.location = nil }; self.message = message }
     }
 }
 

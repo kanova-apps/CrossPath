@@ -1,27 +1,73 @@
 import SwiftUI
 
 struct ConnectionsView: View {
+    @EnvironmentObject private var cloudActivity: CloudActivityStore
     @EnvironmentObject private var viewModel: DiscoveryViewModel
-    @State private var tab: Category = .incoming
     private enum Category: String, CaseIterable, Identifiable {
         case incoming = "Incoming", sent = "Sent", connected = "Connected", history = "History", chats = "Chats"
         var id: Self { self }
+        var icon: String {
+            switch self {
+            case .incoming: "tray.and.arrow.down"
+            case .sent: "paperplane"
+            case .connected: "person.2"
+            case .history: "clock.arrow.circlepath"
+            case .chats: "bubble.left.and.bubble.right"
+            }
+        }
     }
     var body: some View {
         let snapshot = viewModel.connectionSnapshot
         List {
+            if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+                Section("Online") {
+                    NavigationLink { CloudConnectionsView() } label: {
+                        HStack {
+                            Label("Online connections & messages", systemImage: "globe")
+                            Spacer()
+                            if cloudActivity.total > 0 { Text("\(cloudActivity.total)").foregroundStyle(CrossPathTheme.accent).font(.caption.bold()) }
+                        }
+                    }
+                }
+            }
+            
             Section {
-                CrossPathSectionHeader(title: "Your network", subtitle: "Manage requests and private conversations.")
-                Label("Nearby connections and messaging require Bluetooth and compatible devices within range.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let error = viewModel.connectionSetupError {
-                    Text(error).foregroundStyle(.red)
+                ForEach(Category.allCases) { category in
+                    NavigationLink {
+                        categoryView(category)
+                    } label: {
+                        HStack {
+                            Label(
+                                category.rawValue,
+                                systemImage: category.icon
+                            )
+
+                            Spacer()
+
+                            if category == .incoming &&
+                                !snapshot.incoming.isEmpty {
+                                Text("\(snapshot.incoming.count)")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Nearby · Bluetooth")
+            } footer: {
+                Text("Nearby messaging requires compatible devices within Bluetooth range.")
+            }
+            
+            if let error = viewModel.connectionSetupError {
+                Section { Text(error).foregroundStyle(.red)
                     Button("Retry setup") { viewModel.configureConnections() }
                 }
-                Picker("Category", selection: $tab) {
-                    ForEach(Category.allCases) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.menu)
             }
+        }.listStyle(.insetGrouped).navigationTitle("Connections").tint(CrossPathTheme.accent)
+    }
+    private func categoryView(_ tab: Category) -> some View {
+        let snapshot = viewModel.connectionSnapshot
+        return List {
             switch tab {
             case .incoming: requestSection(snapshot.incoming, incoming: true, empty: "No incoming requests")
             case .sent: requestSection(snapshot.sent, incoming: false, empty: "No sent requests")
@@ -88,7 +134,7 @@ struct ConnectionsView: View {
                     }.font(.subheadline)
                 }
             }
-        }.listStyle(.insetGrouped).navigationTitle("Connections").tint(CrossPathTheme.accent)
+        }.listStyle(.insetGrouped).navigationTitle(tab.rawValue).tint(CrossPathTheme.accent)
     }
     @ViewBuilder private func requestSection(_ requests: [ConnectionRequest], incoming: Bool, empty: String) -> some View {
         if requests.isEmpty { Text(empty).foregroundStyle(.secondary) }

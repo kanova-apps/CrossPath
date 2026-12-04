@@ -67,7 +67,7 @@ struct UnifiedDiscoveryPanel: View {
         let local = viewModel.isDiscovering ? viewModel.filteredUsers.map { user in
             UnifiedDiscoveryEntry(id: .local(user.profile.id), name: user.profile.name, profession: user.profile.profession, interests: user.profile.interests, source: user.discoverySource == .localNetwork ? "Wi-Fi" : "Bluetooth", score: UnifiedDiscoveryEntry.score(viewModel.profile.interests, user.profile.interests))
         } : []
-        let cloud = location.usableFix != nil && enabled && viewModel.isDiscovering && runningSession == viewModel.discoverySession?.id && expires > Date() ? rows.filter { !pendingBlocks.contains($0.user_id) && $0.user_id != sessionAccount }.map { p in
+        let cloud = scenePhase == .active && location.usableFix != nil && enabled && viewModel.isDiscovering && runningSession == viewModel.discoverySession?.id && expires > Date() ? rows.filter { !pendingBlocks.contains($0.user_id) && $0.user_id != sessionAccount }.map { p in
             UnifiedDiscoveryEntry(id: .cloud(p.user_id), name: p.display_name, profession: p.profession, interests: p.interests, source: "GPS", score: UnifiedDiscoveryEntry.score(viewModel.profile.interests, p.interests))
         } : []
         return UnifiedDiscoveryEntry.results(local + cloud, source: source, minimum: minimum, query: query)
@@ -120,17 +120,17 @@ struct UnifiedDiscoveryPanel: View {
                 .environmentObject(viewModel)
         }
         .onChange(of: worker != nil || stopping, initial: true) { _, value in busy = value }
-        .onChange(of: viewModel.discoverySession?.id) { _, id in
-            if let id { start(session: id) } else { stop() }
-        }
-        .onChange(of: viewModel.isDiscovering) { _, active in if !active { stop() } }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { stop() } }
+        .onChange(of: viewModel.discoverySession?.id, initial: true) { _, _ in reconcile() }
+        .onChange(of: viewModel.isDiscovering) { _, _ in reconcile() }
+        .onChange(of: enabled) { _, _ in reconcile() }
+        .onChange(of: scenePhase) { _, _ in reconcile() }
         .onDisappear { stop() }
         .onChange(of: location.authorizationUnavailable) { _, unavailable in
-            if unavailable { stop() }
+            if unavailable { enabled = false; viewModel.stopDiscovery(); stop() }
         }
-        .onChange(of: authentication.recovery) { _, value in if value { stop() } }
-        .onChange(of: authentication.signedIn) { _, _ in stop() }
+        .onChange(of: authentication.recovery) { _, value in if value { enabled = false; viewModel.stopDiscovery(); stop() } }
+        .onChange(of: authentication.signedIn) { _, _ in enabled = false; viewModel.stopDiscovery(); stop() }
+
     }
     private func unifiedRadar(_ results: [UnifiedDiscoveryEntry]) -> some View {
         VStack(spacing: 12) {
@@ -186,10 +186,16 @@ struct UnifiedDiscoveryPanel: View {
         .accessibilityLabel("\(entry.name), \(entry.source)")
     }
 
+    @MainActor private func reconcile() {
+        if enabled, scenePhase == .active, viewModel.isDiscovering,
+           let session = viewModel.discoverySession, !session.isExpired {
+            start(session: session.id)
+        } else { stop() }
+    }
     @MainActor private func start(session: UUID) {
         guard enabled, worker == nil, !stopping, authentication.configured,
               authentication.signedIn, !authentication.recovery,
-              viewModel.isDiscovering, viewModel.discoverySession?.id == session else { return }
+              scenePhase == .active, viewModel.isDiscovering, viewModel.discoverySession?.id == session else { return }
         runningSession = session
         message = "Waiting for location"
         worker = Task { @MainActor in
@@ -208,27 +214,31 @@ struct UnifiedDiscoveryPanel: View {
                 }
                 await cleanup.value
             }
-            runningSession = nil; worker = nil; stopping = false; enabled = false
+            runningSession = nil; worker = nil; stopping = false
             if message == "GPS discovery active" || message == "Waiting for location" { message = "Location discovery stopped" }
+            if enabled, scenePhase == .active, viewModel.isDiscovering, let current = viewModel.discoverySession, !current.isExpired {
+                // Restart only after cancellation cleanup, not after a terminal failure.
+                if session != current.id || Task.isCancelled { reconcile() }
+            }
         }
     }
     @MainActor private func isCurrent(_ session: UUID) -> Bool {
         enabled && !Task.isCancelled && viewModel.isDiscovering &&
         viewModel.discoverySession?.id == session &&
         viewModel.discoverySession?.isExpired == false &&
-        authentication.signedIn && !authentication.recovery && scenePhase != .background
+        authentication.signedIn && !authentication.recovery && scenePhase == .active
     }
     @MainActor private func run(session: UUID) async {
         guard let client = SupabaseClientProvider.shared.client else { message = "Cloud unavailable"; return }
         do {
-            let account = try await client.auth.session.user.id
-            guard isCurrent(session) else { return }
-            sessionAccount = account
             location.start()
             while isCurrent(session) {
-                guard try await client.auth.session.user.id == account, isCurrent(session) else { return }
                 if location.authorizationUnavailable { return }
                 do {
+                let account = try await client.auth.session.user.id
+                guard isCurrent(session) else { return }
+                if let previous = sessionAccount, previous != account { enabled = false; return }
+                sessionAccount = account
                 if let fix = location.usableFix {
                     try await client.rpc("crosspath_geo_publish", params: Coordinates(p_lat: (fix.coordinate.latitude*100).rounded()/100, p_lon: (fix.coordinate.longitude*100).rounded()/100)).execute()
                     guard isCurrent(session) else { return }
@@ -271,8 +281,7 @@ struct UnifiedDiscoveryPanel: View {
         }
     }
     @MainActor private func stop() {
-        enabled = false
-        message = "Location discovery stopped"
+        message = viewModel.discoveryPaused || scenePhase != .active ? "Location discovery paused" : "Location discovery stopped"
         generation = UUID(); pendingBlocks.removeAll()
         location.stop(); rows = []; expires = .distantPast
         if let worker {

@@ -28,7 +28,7 @@ struct NotificationSettingsView: View {
                 Stepper("Minimum score: \(service.preferences.minimumScore)%", value: $service.preferences.minimumScore, in: 60...100, step: 5)
                 Toggle("Networking opportunities", isOn: $service.preferences.goals)
                 Toggle("Incoming connection requests", isOn: $service.preferences.requests)
-                Toggle("Bluetooth chat messages", isOn: Binding(
+                Toggle("Chat messages", isOn: Binding(
                     get: { service.preferences.chatMessages ?? false },
                     set: { service.preferences.chatMessages = $0 }
                 ))
@@ -39,7 +39,7 @@ struct NotificationSettingsView: View {
                     Text("24 hours").tag(1440)
                 }
             }.disabled(!service.preferences.enabled)
-            Section { Text("Alerts are generated only while CrossPath processes discovery or connection events. Notification text does not include profile details.").font(.footnote) }
+            Section { Text("Alerts are generated only while CrossPath processes discovery or connection events. Online alerts require CrossPath to be open; remote push is not enabled. Notification text does not include profile details.").font(.footnote) }
         }
         .navigationTitle("Notifications")
         .tint(CrossPathTheme.accent)

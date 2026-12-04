@@ -20,7 +20,6 @@ struct DiscoveryView: View {
     @State private var displayMode: DisplayMode = .radar
     
     @State private var showFilters = false
-    @State private var gpsEnabled = false
     @State private var gpsRadius = 5
     @State private var resultSource = "All"
     @State private var resultQuery = ""
@@ -53,7 +52,7 @@ struct DiscoveryView: View {
                 displayModeSection
 
                 #if DEBUG || CROSSPATH_BETA
-                UnifiedDiscoveryPanel(showResults: displayMode == .list, showRadar: displayMode == .radar, enabled: $gpsEnabled, radius: $gpsRadius, query: $resultQuery, source: $resultSource, minimum: $minimumOverlap, busy: $gpsBusy)
+                UnifiedDiscoveryPanel(showResults: displayMode == .list, showRadar: displayMode == .radar, enabled: $viewModel.gpsDiscoveryEnabled, radius: $gpsRadius, query: $resultQuery, source: $resultSource, minimum: $minimumOverlap, busy: $gpsBusy)
                     .padding(14)
                     .background(CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 #endif
@@ -97,7 +96,7 @@ struct DiscoveryView: View {
         .sheet(isPresented: $showFilters) {
             NavigationStack {
                 DiscoveryFilterView(
-                    filter: viewModel.filter, gpsEnabled: $gpsEnabled, gpsRadius: $gpsRadius, resultSource: $resultSource, resultQuery: $resultQuery, minimumOverlap: $minimumOverlap, gpsBusy: $gpsBusy
+                    filter: viewModel.filter, gpsEnabled: $viewModel.gpsDiscoveryEnabled, gpsRadius: $gpsRadius, resultSource: $resultSource, resultQuery: $resultQuery, minimumOverlap: $minimumOverlap, gpsBusy: $gpsBusy
                 )
             }
             .environmentObject(viewModel)
@@ -365,10 +364,10 @@ struct DiscoveryView: View {
 
             Text(
                 viewModel.isDiscovering
-                    ? "Your profile is visible to participating nearby devices."
+                    ? "Discovery session running. Availability depends on enabled methods."
                     : viewModel.isStartingDiscovery
                         ? "Preparing discovery..."
-                        : "Your profile is currently hidden."
+                        : viewModel.discoveryPaused ? "Discovery paused." : "Your profile is currently hidden."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -406,7 +405,7 @@ struct DiscoveryView: View {
                     ? "Discovery Active"
                     : viewModel.isStartingDiscovery
                         ? "Starting Discovery"
-                        : "Discovery Inactive"
+                        : viewModel.discoveryPaused ? "Discovery Paused" : "Discovery Inactive"
             )
             .font(.subheadline.weight(.semibold))
 
@@ -427,7 +426,7 @@ struct DiscoveryView: View {
 
         let isActive =
             viewModel.isDiscovering ||
-            viewModel.isStartingDiscovery
+            viewModel.isStartingDiscovery || viewModel.discoveryPaused
 
         return Button {
             var transaction = Transaction(animation: nil)
@@ -823,7 +822,7 @@ struct DiscoveryView: View {
     // MARK: - Actions
 
     private func toggleDiscovery() {
-        if viewModel.isDiscovering {
+        if viewModel.isDiscovering || viewModel.isStartingDiscovery || viewModel.discoveryPaused {
             viewModel.stopDiscovery()
         } else {
             viewModel.startDiscovery()

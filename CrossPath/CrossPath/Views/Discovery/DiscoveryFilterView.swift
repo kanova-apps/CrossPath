@@ -37,7 +37,7 @@ struct DiscoveryFilterView: View {
         _gpsBusy = gpsBusy
     }
 
-    private var sessionBusy: Bool { viewModel.isDiscovering || viewModel.isStartingDiscovery }
+    private var sessionBusy: Bool { viewModel.isDiscovering || viewModel.isStartingDiscovery || viewModel.discoveryPaused }
 
     private var providerSection: some View {
         Section {
@@ -55,7 +55,7 @@ struct DiscoveryFilterView: View {
                 Picker("GPS radius", selection: $gpsRadius) {
                     ForEach([1, 5, 10, 15, 25], id: \.self) { Text("\($0) km").tag($0) }
                 }.disabled(sessionBusy || gpsBusy)
-                Text("Rounded coordinates are shared during discovery. A cloud account and Bluetooth or Wi-Fi are required. Local and cloud identities remain separate.")
+                Text("Rounded coordinates are shared during discovery. A cloud account and internet access are required. Local and cloud identities remain separate.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             #endif

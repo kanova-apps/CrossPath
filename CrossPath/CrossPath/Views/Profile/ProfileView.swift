@@ -18,7 +18,6 @@ struct ProfileView: View {
 
     @FocusState private var focusedField: Field?
     
-    @State private var showAvailability = false
 
     private enum Field: Hashable {
         case name
@@ -31,11 +30,55 @@ struct ProfileView: View {
 
     var body: some View {
         Form {
-
             avatarSection
+            Section {
+                NavigationLink {
+                    editProfileScreen
+                } label: {
+                    Label("Edit Profile", systemImage: "person.crop.circle")
+                }
+                NavigationLink {
+                    AvailabilityView()
+                } label: {
+                    HStack {
+                        Label("My Status", systemImage: "clock")
+                        Spacer()
+                        AvailabilityBadge(availability: viewModel.profile.currentAvailability)
+                    }
+                }
+            }
+            Section("Settings") {
+                NavigationLink { networkingScreen } label: {
+                    Label("Networking", systemImage: "person.2")
+                }
+                #if DEBUG || CROSSPATH_BETA
+                NavigationLink { accountScreen } label: {
+                    Label("Account", systemImage: "person.crop.circle.badge.checkmark")
+                }
+                #endif
+                NavigationLink { privacyScreen } label: {
+                    Label("Privacy & Safety", systemImage: "lock.shield")
+                }
+                NavigationLink {
+                    NotificationSettingsView(service: viewModel.smartNotifications)
+                } label: {
+                    Label("Notifications", systemImage: "bell")
+                }
+                NavigationLink {
+                    Form { LegalSupportSection() }
+                        .navigationTitle("Help & Legal")
+                } label: {
+                    Label("Help & Legal", systemImage: "questionmark.circle")
+                }
+            }
+        }
+        .navigationTitle("My Profile")
+        .tint(CrossPathTheme.accent)
+    }
 
+    private var editProfileScreen: some View {
+        Form {
             profileCompletionSection
-            availabilitySection
             personalInformationSection
             interestsSection
             connectionIntentSection
@@ -47,7 +90,23 @@ struct ProfileView: View {
                 Section("Cloud profile") { Text(authentication.profileSyncMessage).font(.caption) }
             }
             #endif
+        }
+        .navigationTitle("Edit Profile")
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { dismissKeyboard() }
+            }
+        }
+        .alert("Profile Saved", isPresented: $showSaved) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Your profile has been updated.") }
+        .onDisappear { dismissKeyboard() }
+    }
 
+    private var networkingScreen: some View {
+        Form {
             Section("Networking tools") {
                 NavigationLink { NetworkingCardView() } label: {
                     Label("My Card & QR Scanner", systemImage: "qrcode")
@@ -59,102 +118,48 @@ struct ProfileView: View {
                     Label("Networking Insights", systemImage: "chart.bar")
                 }
                 #if DEBUG || CROSSPATH_BETA
-                NavigationLink {
-                    AdvancedProximityView()
-                } label: {
-                    Label(
-                        "Advanced Proximity",
-                        systemImage: "wave.3.right"
-                    )
+                NavigationLink { AdvancedProximityView() } label: {
+                    Label("Advanced Proximity", systemImage: "wave.3.right")
                 }
                 #endif
             }
-            Section("Preferences") {
-                
-                #if DEBUG || CROSSPATH_BETA
-                NavigationLink {
-                    CloudAccountView()
-                } label: {
-                    Label(
-                        "Cloud Account",
-                        systemImage: "person.crop.circle"
-                    )
-                }
-                
-                if authentication.configured && authentication.signedIn && !authentication.recovery {
-                    NavigationLink {
-                        CloudProfileToolsView()
-                    } label: {
-                        Label("Cloud Profile Tools (Preview)", systemImage: "icloud")
-                    }
-                    NavigationLink {
-                        CloudConnectionsView()
-                    } label: {
-                        Label("Connections & Messages", systemImage: "person.2")
-                    }
-                }
-                #endif
+        }
+        .navigationTitle("Networking")
+    }
 
-                NavigationLink {
-                    PrivacySettingsView()
-                } label: {
-                    Label(
-                        "Privacy & Security",
-                        systemImage: "lock.shield"
-                    )
+    #if DEBUG || CROSSPATH_BETA
+    private var accountScreen: some View {
+        Form {
+            NavigationLink { CloudAccountView() } label: {
+                Label("Cloud Account", systemImage: "person.crop.circle")
+            }
+            if authentication.configured && authentication.signedIn && !authentication.recovery {
+                NavigationLink { CloudProfileToolsView() } label: {
+                    Label("Cloud Profile Tools (Preview)", systemImage: "icloud")
                 }
-                
-                NavigationLink {
-                    NotificationSettingsView(
-                        service: viewModel.smartNotifications
-                    )
-                } label: {
-                    Label(
-                        "Notification Settings",
-                        systemImage: "bell"
-                    )
+                NavigationLink { CloudConnectionsView() } label: {
+                    Label("Connections & Messages", systemImage: "person.2")
                 }
             }
+        }
+        .navigationTitle("Account")
+    }
+    #endif
 
+    private var privacyScreen: some View {
+        Form {
+            NavigationLink { PrivacySettingsView() } label: {
+                Label("Privacy & Security", systemImage: "lock.shield")
+            }
+            NavigationLink { PersonalDataManagementView() } label: {
+                Label("Personal Data", systemImage: "externaldrive")
+            }
             safetySection
             privacySection
-            LegalSupportSection()
-
         }
-        .navigationTitle("My Profile")
-        .tint(CrossPathTheme.accent)
-        .scrollDismissesKeyboard(.interactively)
-        .sheet(isPresented: $showAvailability) {
-            NavigationStack {
-                AvailabilityView()
-                    .environmentObject(viewModel)
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                if focusedField != .interest {
-                    Spacer()
-
-                    Button("Done") {
-                        dismissKeyboard()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-        }
-        .alert(
-            "Profile Saved",
-            isPresented: $showSaved
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Your profile has been updated.")
-        }
-        .onDisappear {
-            dismissKeyboard()
-        }
+        .navigationTitle("Privacy & Safety")
     }
-    
+
     // MARK: - Profile Completion
 
     private var profileCompletionSection: some View {
@@ -165,37 +170,6 @@ struct ProfileView: View {
         }
     }
     
-    // MARK: - Availability Section
-    
-    private var availabilitySection: some View {
-        Section("Availability") {
-            Button {
-                showAvailability = true
-            } label: {
-                HStack {
-                    Label(
-                        "My Status",
-                        systemImage: "person.crop.circle.badge.clock"
-                    )
-                    .foregroundStyle(.primary)
-
-                    Spacer()
-
-                    AvailabilityBadge(
-                        availability:
-                            viewModel.profile.currentAvailability
-                    )
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-
     // MARK: - Avatar Section
 
     private var avatarSection: some View {
@@ -361,10 +335,11 @@ struct ProfileView: View {
                 systemImage: "shield.checkered"
             )
 
-            Label(
-                "No GPS location is collected",
-                systemImage: "location.slash"
-            )
+            #if DEBUG || CROSSPATH_BETA
+            Label("Optional location discovery shares rounded coordinates during discovery", systemImage: "location")
+            #else
+            Label("No GPS location is collected for discovery", systemImage: "location.slash")
+            #endif
 
             Label(
                 "Local discovery shares your profile while active",

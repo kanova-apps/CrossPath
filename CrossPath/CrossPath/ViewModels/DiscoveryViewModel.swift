@@ -350,6 +350,7 @@ final class DiscoveryViewModel: ObservableObject {
 
     func prepareBluetoothForMainScreen() {
         guard !personalDataResetInProgress, LegalAcceptanceStore().isAccepted else { return }
+        guard !NetworkingBuildConfiguration.experimentalDiscoveryEnabled else { return }
         (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
     }
 
@@ -415,6 +416,8 @@ final class DiscoveryViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    @Published var gpsDiscoveryEnabled = false
+    @Published private(set) var discoveryPaused = false
     @Published var bluetoothDiscoveryEnabled = true
     @Published var wifiDiscoveryEnabled = false
     private let discoveryCoordinator: DiscoveryCoordinator
@@ -572,7 +575,7 @@ final class DiscoveryViewModel: ObservableObject {
     // MARK: - Discovery Actions
 
     func toggleDiscovery() {
-        if isDiscovering || isStartingDiscovery {
+        if isDiscovering || isStartingDiscovery || discoveryPaused {
             stopDiscovery()
         } else {
             startDiscovery()
@@ -580,7 +583,7 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func startDiscovery() {
-        guard !personalDataResetInProgress else { return }
+        guard !personalDataResetInProgress, isApplicationActive else { return }
         guard LegalAcceptanceStore().isAccepted else {
             errorMessage = "Please accept the Terms of Use before starting discovery."
             return
@@ -598,11 +601,17 @@ final class DiscoveryViewModel: ObservableObject {
         }
 
         var sources = Set<DiscoverySource>()
-        if bluetoothDiscoveryEnabled && bluetoothState == .poweredOn { sources.insert(.bluetooth) }
+        if bluetoothDiscoveryEnabled {
+            if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+                (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
+                sources.insert(.bluetooth)
+            } else if bluetoothState == .poweredOn { sources.insert(.bluetooth) }
+        }
         if NetworkingBuildConfiguration.experimentalDiscoveryEnabled && wifiDiscoveryEnabled { sources.insert(.localNetwork) }
-        guard !sources.isEmpty else {
+        let gps = NetworkingBuildConfiguration.experimentalDiscoveryEnabled && gpsDiscoveryEnabled
+        guard !sources.isEmpty || gps else {
             errorMessage = NetworkingBuildConfiguration.experimentalDiscoveryEnabled
-                ? "Enable Wi-Fi discovery or turn on Bluetooth."
+                ? "Enable Bluetooth, Wi-Fi or location discovery."
                 : "Turn on Bluetooth to discover nearby people."
             return
         }
@@ -612,11 +621,16 @@ final class DiscoveryViewModel: ObservableObject {
         }
 
         isStartingDiscovery = true
-
-        discoveryCoordinator.startDiscovery(profile: discoveryProfile, sources: sources)
+        if gps {
+            isDiscovering = true
+            isStartingDiscovery = false
+            if discoverySession == nil { sessionService.start(duration: selectedDuration) }
+        }
+        if !sources.isEmpty { discoveryCoordinator.startDiscovery(profile: discoveryProfile, sources: sources) }
     }
 
     func stopDiscovery() {
+        discoveryPaused = false
 
         isStartingDiscovery = false
 
@@ -826,8 +840,9 @@ final class DiscoveryViewModel: ObservableObject {
                     return
                 }
 
-                self.stopDiscovery()
-
+                if !(NetworkingBuildConfiguration.experimentalDiscoveryEnabled && self.gpsDiscoveryEnabled && self.isDiscovering) {
+                    self.stopDiscovery()
+                }
                 self.errorMessage = message
             }
             .store(in: &cancellables)
@@ -877,6 +892,8 @@ final class DiscoveryViewModel: ObservableObject {
         _ isActive: Bool
     ) {
 
+        guard isApplicationActive, !discoveryPaused, isActive == discoveryCoordinator.isDiscovering else { return }
+        if !isActive && NetworkingBuildConfiguration.experimentalDiscoveryEnabled && gpsDiscoveryEnabled && isDiscovering { return }
         let wasDiscovering = isDiscovering
 
         isDiscovering = isActive
@@ -1666,6 +1683,13 @@ final class DiscoveryViewModel: ObservableObject {
         configureConnections()
 
         validateDiscoverySession()
+        if discoveryPaused {
+            discoveryPaused = false
+            if discoverySession?.isExpired == false {
+                startDiscovery()
+                if !isDiscovering && !isStartingDiscovery { stopDiscovery() }
+            } else { stopDiscovery() }
+        }
 
         refreshEncounters()
 
@@ -1687,8 +1711,20 @@ final class DiscoveryViewModel: ObservableObject {
         chatService?.stop()
         connectionService?.stop()
 
-        // Discovery is foreground-only. Require explicit restart on return.
-        stopDiscovery()
+        // Beta pauses providers without extending the original session.
+        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled, discoverySession?.isExpired == false {
+            discoveryPaused = true
+            isDiscovering = false
+            isStartingDiscovery = false
+            discoveryCoordinator.stopDiscovery()
+            clearIntelligentMatching()
+            nearbyUsers.removeAll()
+            filteredUsers.removeAll()
+            matchCacheService.clear()
+            availabilityStatuses.removeAll()
+            encounterService.flush()
+            favouriteService.flush()
+        } else { stopDiscovery() }
     }
     
     func handleMemoryWarning() {

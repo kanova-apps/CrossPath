@@ -66,6 +66,22 @@ xcodebuild \
     CROSSPATH_SUPABASE_KEY= \
     test
 
+# Exercise the actual TestFlight configuration without live backend credentials.
+beta_result=".ci-results/BetaUnitTests-$(date +%s).xcresult"
+echo "Running Beta unit tests..."
+xcodebuild \
+    -project "$project" \
+    -scheme CrossPath-Beta \
+    -configuration Beta \
+    -destination "platform=iOS Simulator,id=$simulator" \
+    -only-testing:CrossPathTests \
+    -parallel-testing-enabled NO \
+    -resultBundlePath "$beta_result" \
+    CROSSPATH_SUPABASE_HOST= \
+    CROSSPATH_SUPABASE_KEY= \
+    CROSSPATH_SAFETY_KEY= \
+    test
+
 # Validate Release simulator build
 echo "Building Release configuration..."
 
@@ -94,6 +110,7 @@ xcodebuild \
 
 echo "========================================"
 echo "CrossPath validation completed successfully."
-echo "Test results: $result"
+echo "Debug test results: $result"
+echo "Beta test results: $beta_result"
 echo "========================================"
 

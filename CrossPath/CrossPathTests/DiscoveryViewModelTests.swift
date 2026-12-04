@@ -1,8 +1,6 @@
 import Foundation
 import XCTest
-
 import Combine
-
 import CoreBluetooth
 
 @testable import CrossPath
@@ -444,7 +442,7 @@ extension DiscoveryViewModelTests {
 
     @MainActor
 
-    func testCannotStartDiscoveryWhenBluetoothDisabled() async {
+    func testBluetoothPoweredOffRespectsBuildPolicy() async {
 
         let previousAcceptance = UserDefaults.standard.object(forKey: LegalAcceptanceStore.key)
         LegalAcceptanceStore().acceptCurrentVersion()
@@ -481,7 +479,7 @@ extension DiscoveryViewModelTests {
 
             context.bluetoothService.startCallCount,
 
-            0
+            NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? 1 : 0
 
         )
 
@@ -1783,7 +1781,7 @@ extension DiscoveryViewModelTests {
 
     @MainActor
 
-    func testForegroundRequiresManualDiscoveryRestart() async {
+    func testForegroundRespectsBuildLifecyclePolicy() async {
         let previousAcceptance = UserDefaults.standard.object(forKey: LegalAcceptanceStore.key)
         LegalAcceptanceStore().acceptCurrentVersion()
         defer {
@@ -1797,21 +1795,30 @@ extension DiscoveryViewModelTests {
         context.bluetoothService.simulateNearbyUsers([user])
         await waitUntil { context.matchingCoordinator.matchCallCount == 1 }
 
+        let originalSession = context.viewModel.discoverySession?.id
+        XCTAssertNotNil(originalSession)
         context.viewModel.handleApplicationDidEnterBackground()
         await drainMainQueue()
         XCTAssertFalse(context.viewModel.isDiscovering)
-        XCTAssertNil(context.viewModel.discoverySession)
         XCTAssertTrue(context.viewModel.nearbyUsers.isEmpty)
         XCTAssertFalse(context.matchingCoordinator.isMatching)
 
-        context.viewModel.handleApplicationDidBecomeActive()
-        await drainMainQueue()
-        XCTAssertFalse(context.viewModel.isDiscovering)
-        XCTAssertEqual(context.bluetoothService.startCallCount, 1)
-        XCTAssertEqual(context.matchingCoordinator.matchCallCount, 1)
-
-        context.viewModel.startDiscovery()
-        await waitUntil { context.viewModel.isDiscovering }
+        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+            XCTAssertTrue(context.viewModel.discoveryPaused)
+            XCTAssertEqual(context.viewModel.discoverySession?.id, originalSession)
+            context.viewModel.handleApplicationDidBecomeActive()
+            await waitUntil { context.viewModel.isDiscovering }
+            XCTAssertEqual(context.viewModel.discoverySession?.id, originalSession)
+            XCTAssertFalse(context.viewModel.discoveryPaused)
+        } else {
+            XCTAssertNil(context.viewModel.discoverySession)
+            context.viewModel.handleApplicationDidBecomeActive()
+            await drainMainQueue()
+            XCTAssertFalse(context.viewModel.isDiscovering)
+            XCTAssertEqual(context.bluetoothService.startCallCount, 1)
+            context.viewModel.startDiscovery()
+            await waitUntil { context.viewModel.isDiscovering }
+        }
         XCTAssertEqual(context.bluetoothService.startCallCount, 2)
         context.bluetoothService.simulateNearbyUsers([user])
         await waitUntil { context.matchingCoordinator.matchCallCount == 2 }
@@ -2025,5 +2032,68 @@ extension DiscoveryViewModelTests {
         XCTAssertFalse(context.viewModel.isDiscovering)
         XCTAssertEqual(context.bluetoothService.startCallCount, 0)
         XCTAssertEqual(context.viewModel.errorMessage, "Please accept the Terms of Use before starting discovery.")
+    }
+}
+
+
+extension DiscoveryViewModelTests {
+    @MainActor
+    func testGPSOnlyPauseResumeAndExplicitStop() async throws {
+        guard NetworkingBuildConfiguration.experimentalDiscoveryEnabled else { throw XCTSkip("Experimental discovery only") }
+        let previous = UserDefaults.standard.object(forKey: LegalAcceptanceStore.key)
+        LegalAcceptanceStore().acceptCurrentVersion()
+        let context = DiscoveryViewModelTestContext()
+        defer {
+            context.cleanUp()
+            UserDefaults.standard.set(previous, forKey: LegalAcceptanceStore.key)
+        }
+        let vm = context.viewModel
+        vm.bluetoothDiscoveryEnabled = false
+        vm.wifiDiscoveryEnabled = false
+        vm.gpsDiscoveryEnabled = true
+        vm.profile = makeProfile()
+        vm.startDiscovery()
+        let session = try XCTUnwrap(vm.discoverySession)
+        XCTAssertTrue(vm.isDiscovering)
+        XCTAssertEqual(context.bluetoothService.startCallCount, 0)
+        vm.handleApplicationDidEnterBackground()
+        await drainMainQueue()
+        XCTAssertTrue(vm.discoveryPaused)
+        XCTAssertTrue(vm.gpsDiscoveryEnabled)
+        XCTAssertFalse(vm.isDiscovering)
+        vm.handleApplicationDidBecomeActive()
+        await drainMainQueue()
+        XCTAssertTrue(vm.isDiscovering)
+        XCTAssertEqual(vm.discoverySession?.id, session.id)
+        XCTAssertEqual(context.bluetoothService.startCallCount, 0)
+        vm.handleApplicationDidEnterBackground()
+        vm.stopDiscovery()
+        vm.handleApplicationDidBecomeActive()
+        await drainMainQueue()
+        XCTAssertFalse(vm.isDiscovering)
+        XCTAssertFalse(vm.discoveryPaused)
+        XCTAssertNil(vm.discoverySession)
+    }
+
+    @MainActor
+    func testNoProvidersDoesNotStartSession() async {
+        let previous = UserDefaults.standard.object(forKey: LegalAcceptanceStore.key)
+        LegalAcceptanceStore().acceptCurrentVersion()
+        let context = DiscoveryViewModelTestContext()
+        defer {
+            context.cleanUp()
+            UserDefaults.standard.set(previous, forKey: LegalAcceptanceStore.key)
+        }
+        let vm = context.viewModel
+        vm.profile = makeProfile()
+        vm.bluetoothDiscoveryEnabled = false
+        vm.wifiDiscoveryEnabled = false
+        vm.gpsDiscoveryEnabled = false
+        vm.startDiscovery()
+        await drainMainQueue()
+        XCTAssertFalse(vm.isDiscovering)
+        XCTAssertNil(vm.discoverySession)
+        XCTAssertEqual(context.bluetoothService.startCallCount, 0)
+        XCTAssertNotNil(vm.errorMessage)
     }
 }
