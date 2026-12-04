@@ -18,6 +18,7 @@ struct DiscoveryView: View {
     @State private var displayMode: DisplayMode = .radar
     
     @State private var showFilters = false
+    @State private var showProviderSettings = false
     
     @State private var selectedOpportunity: ConnectionOpportunity?
 
@@ -31,7 +32,6 @@ struct DiscoveryView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: CrossPathTheme.Spacing.lg) {
-                headerSection
 
                 NavigationLink {
                     EventModeView().environmentObject(viewModel)
@@ -43,12 +43,18 @@ struct DiscoveryView: View {
 
                 discoveryControlSection
 
+                displayModeSection
+
+                #if DEBUG || CROSSPATH_BETA
+                UnifiedDiscoveryPanel(showResults: displayMode == .list)
+                    .padding(14)
+                    .background(CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+                #endif
+
                 if viewModel.profileCompletion.score < 80 {
 
                     profileImprovementBanner
                 }
-
-                displayModeSection
 
                 if viewModel.hasActiveFilters {
 
@@ -322,30 +328,6 @@ struct DiscoveryView: View {
 
             discoveryStatusView
 
-            Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
-                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
-            #if DEBUG || CROSSPATH_BETA
-            Toggle("Wi-Fi discovery (experimental)", isOn: $viewModel.wifiDiscoveryEnabled)
-                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
-            if viewModel.wifiDiscoveryEnabled {
-                Text("Shares your permitted profile with participating devices on this network. Unknown identities are not independently verified.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Divider()
-            UnifiedDiscoveryPanel()
-            #endif
-
-            Label(
-                viewModel.bluetoothStatus,
-                systemImage: "antenna.radiowaves.left.and.right"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(
-                maxWidth: .infinity,
-                alignment: .leading
-            )
-
             Group {
                 if let session = viewModel.discoverySession {
 
@@ -366,6 +348,34 @@ struct DiscoveryView: View {
             }
 
             discoveryActionButton
+
+            DisclosureGroup("Local discovery settings", isExpanded: $showProviderSettings) {
+                VStack(alignment: .leading, spacing: 10) {
+            Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
+                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
+            #if DEBUG || CROSSPATH_BETA
+            Toggle("Wi-Fi discovery (Beta)", isOn: $viewModel.wifiDiscoveryEnabled)
+                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
+            if viewModel.wifiDiscoveryEnabled {
+                Text("Shares your permitted profile with participating devices on this network. Unknown identities are not independently verified.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            #endif
+
+            Label(
+                viewModel.bluetoothStatus,
+                systemImage: "antenna.radiowaves.left.and.right"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(
+                maxWidth: .infinity,
+                alignment: .leading
+            )
+
+                }
+                .padding(.top, 8)
+            }
 
             Text(
                 viewModel.isDiscovering
@@ -419,7 +429,7 @@ struct DiscoveryView: View {
             if viewModel.isDiscovering {
 
                 Text(
-                    "\(viewModel.filteredUsers.count) nearby"
+                    "\(viewModel.filteredUsers.count) local"
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -507,7 +517,11 @@ struct DiscoveryView: View {
             radarSection
 
         case .list:
+            #if DEBUG || CROSSPATH_BETA
+            EmptyView() // Unified panel owns the combined list.
+            #else
             nearbyUsersSection
+            #endif
         }
     }
 
@@ -515,6 +529,10 @@ struct DiscoveryView: View {
 
     private var radarSection: some View {
         VStack(spacing: 12) {
+            #if DEBUG || CROSSPATH_BETA
+            Text("Bluetooth radar · use List for all sources")
+                .font(.caption).foregroundStyle(.secondary)
+            #endif
             if viewModel.isDiscovering &&
                 !viewModel.nearbyUsers.isEmpty &&
                 viewModel.filteredUsers.isEmpty {

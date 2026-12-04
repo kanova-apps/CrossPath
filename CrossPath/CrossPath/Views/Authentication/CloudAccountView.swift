@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CloudAccountView: View {
     @EnvironmentObject private var model: AuthenticationViewModel
+    @EnvironmentObject private var discovery: DiscoveryViewModel
     @State private var email = ""
     @State private var password = ""
     @State private var registering = false
@@ -26,6 +27,16 @@ struct CloudAccountView: View {
                     Text(model.email ?? "Cloud account")
                     Button("Sign out", role: .destructive) { Task { await model.signOut() } }.disabled(model.busy)
                 }
+                Section("Cloud profile synchronization") {
+                    Text("Upload your current name, profession, bio and interests to your cloud account. Future saves on this device will update that profile while synchronization is enabled. This does not enable location sharing.").font(.caption)
+                    Button(model.profileSyncEnabled ? "Sync current profile now" : "Enable sync and upload current profile") {
+                        Task { await model.syncProfile(discovery.profile, enable: true) }
+                    }.disabled(model.busy || !discovery.profile.isValid)
+                    if model.profileSyncEnabled {
+                        Button("Stop automatic synchronization") { model.disableProfileSync() }.disabled(model.busy)
+                    }
+                    if !model.profileSyncMessage.isEmpty { Text(model.profileSyncMessage) }
+                }
                 Section("Account management") {
                     Button("Delete cloud account", role: .destructive) { confirmDelete = true }.disabled(model.busy)
                     Text("Cloud deletion does not remove local profiles or messages from this device.").font(.caption)
@@ -33,7 +44,7 @@ struct CloudAccountView: View {
             } else {
                 Section(registering ? "Create account" : "Sign in") {
                     TextField("Email", text: $email).textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Password", text: $password).textContentType(registering ? .newPassword : .password)
+                    SecureField(registering ? "Password (12+ characters)" : "Password", text: $password).textContentType(registering ? .newPassword : .password)
                     Button(registering ? "Create account" : "Sign in") {
                         let address = email, value = password, create = registering
                         password = ""

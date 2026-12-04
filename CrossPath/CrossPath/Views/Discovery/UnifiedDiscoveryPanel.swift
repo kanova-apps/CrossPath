@@ -39,6 +39,8 @@ struct UnifiedDiscoveryEntry: Identifiable, Equatable {
 }
 
 struct UnifiedDiscoveryPanel: View {
+    var showResults: Bool = true
+    @State private var showLocationSettings = false
     @EnvironmentObject private var viewModel: DiscoveryViewModel
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var location = GeographicLocation()
@@ -71,14 +73,20 @@ struct UnifiedDiscoveryPanel: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Unified discovery").font(.headline)
+            Text("Location discovery").font(.headline)
             Toggle("Location discovery (opt-in)", isOn: $enabled)
                 .disabled(stopping || worker != nil || viewModel.isDiscovering || viewModel.isStartingDiscovery || !authentication.configured || !authentication.signedIn || authentication.recovery)
-            Text("Location sharing starts with the next discovery session. Bluetooth or Wi-Fi must also be enabled. A cloud account is required.").font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("Radius & location privacy", isExpanded: $showLocationSettings) {
+                VStack(alignment: .leading, spacing: 8) {
             Picker("GPS radius", selection: $radius) { ForEach([1,5,10,15,25], id: \.self) { Text("\($0) km").tag($0) } }.disabled(stopping || worker != nil || viewModel.isDiscovering || viewModel.isStartingDiscovery)
-            Text("GPS is opt-in and shares rounded coordinates with the server. Local and cloud identities are kept separate.").font(.caption)
+                    Text("Optional. Rounded coordinates are shared with the server during discovery. A cloud account and Bluetooth or Wi-Fi are required. Local and cloud identities remain separate.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.top, 8)
+            }
             if !message.isEmpty { Text(message).font(.caption) }
             if !location.message.isEmpty { Text(location.message).font(.caption) }
+            if showResults {
             Picker("Source", selection: $source) { ForEach(["All","Bluetooth","Wi-Fi","GPS"], id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented)
             TextField("Search profiles", text: $query).textFieldStyle(.roundedBorder)
             Stepper("Minimum interest overlap: \(minimum)%", value: $minimum, in: 0...100, step: 10)
@@ -106,6 +114,7 @@ struct UnifiedDiscoveryPanel: View {
                     }
                     if results.isEmpty { Text("No matching profiles").foregroundStyle(.secondary) }
                 }
+            }
             }
         }
         .sheet(item: $selectedLocalUser) { user in

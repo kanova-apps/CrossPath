@@ -42,6 +42,11 @@ struct ProfileView: View {
             networkingPreferencesSection
             bluetoothSharingSection
             saveSection
+            #if DEBUG || CROSSPATH_BETA
+            if authentication.signedIn && !authentication.profileSyncMessage.isEmpty {
+                Section("Cloud profile") { Text(authentication.profileSyncMessage).font(.caption) }
+            }
+            #endif
 
             Section("Networking tools") {
                 NavigationLink { NetworkingCardView() } label: {
@@ -440,6 +445,12 @@ struct ProfileView: View {
         dismissKeyboard()
 
         showSaved = viewModel.saveProfile()
+        #if DEBUG || CROSSPATH_BETA
+        if showSaved && authentication.profileSyncEnabled {
+            let savedProfile = viewModel.profile
+            Task { await authentication.syncProfile(savedProfile) }
+        }
+        #endif
     }
     
 
