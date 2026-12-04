@@ -1,0 +1,13 @@
+
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# Build and test artifacts
+build/
+.ci-results/
+*.xcresult
