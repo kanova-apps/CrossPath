@@ -12,6 +12,11 @@ final class ReportServiceTests: XCTestCase {
         XCTAssertEqual(components.path, AppConfiguration.supportEmail)
         XCTAssertEqual(components.queryItems?.first(where: { $0.name == "body" })?.value, draft)
     }
+    @MainActor func testReportReference() {
+        let reference = UUID()
+        let draft = ReportService.draft(profileID: UUID(), reason: .other, details: "Example", reportID: reference)
+        XCTAssertTrue(draft.contains("Report ID: " + reference.uuidString))
+    }
     @MainActor func testDetailsLimit() {
         let draft = ReportService.draft(profileID: UUID(), reason: .other, details: String(repeating: "x", count: 501))
         XCTAssertTrue(draft.hasSuffix(String(repeating: "x", count: 500)))

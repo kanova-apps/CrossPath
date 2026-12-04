@@ -44,6 +44,17 @@ struct CrossPathApp: App {
             .task {
                 await authentication.observe()
             }
+            .onOpenURL { url in
+                Task { await authentication.handleCallback(url) }
+            }
+            .sheet(isPresented: Binding(
+                get: { authentication.recovery },
+                set: { _ in }
+            )) {
+                NavigationStack { CloudAccountView() }
+                    .environmentObject(authentication)
+                    .interactiveDismissDisabled()
+            }
             .onAppear {
                 UNUserNotificationCenter.current().delegate =
                     notificationDelegate

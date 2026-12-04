@@ -1,8 +1,9 @@
 import Foundation
 
 nonisolated enum ReportService {
-    static func draft(profileID: UUID, reason: ReportReason, details: String) -> String {
-        "CrossPath user report\nProfile ID: \(profileID.uuidString)\nReason: \(reason.title)\n\nDetails:\n\(String(details.prefix(500)))"
+    static func draft(profileID: UUID, reason: ReportReason, details: String, reportID: UUID? = nil) -> String {
+        let reference = reportID.map { "Report ID: \($0.uuidString)\n" } ?? ""
+        return "CrossPath user report\n\(reference)Profile ID: \(profileID.uuidString)\nReason: \(reason.title)\n\nDetails:\n\(String(details.prefix(500)))"
     }
 
     static func mailURL(body: String) -> URL? {

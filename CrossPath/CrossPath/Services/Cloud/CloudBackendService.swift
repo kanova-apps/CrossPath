@@ -61,7 +61,8 @@ final class CloudBackendService {
         return rows.map(\.blocked_id)
     }
     func deleteAccount() async throws {
-        let _: DeleteResult = try await client.functions.invoke("delete-account")
+        let result: DeleteResult = try await client.functions.invoke("delete-account")
+        guard result.deleted else { throw CocoaError(.fileWriteUnknown) }
         try await client.auth.signOut(scope: .local)
     }
     private struct DeleteResult: Decodable { let deleted: Bool }

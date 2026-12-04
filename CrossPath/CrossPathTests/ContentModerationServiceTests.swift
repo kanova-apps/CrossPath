@@ -18,6 +18,13 @@ final class ContentModerationServiceTests: XCTestCase {
         XCTAssertEqual(ContentModerationService.displayText("i will hurt you"), "Message hidden by safety filter.")
         XCTAssertEqual(ContentModerationService.displayText("Hello"), "Hello")
     }
+    @MainActor func testCommonObfuscationAndBenignText() {
+        XCTAssertFalse(ContentModerationService.allows("k1ll y0urself"))
+        XCTAssertFalse(ContentModerationService.allows("send me your OTP"))
+        XCTAssertFalse(ContentModerationService.allows("I will stalk you"))
+        XCTAssertTrue(ContentModerationService.allows("iOS 17 and Swift 5"))
+        XCTAssertTrue(ContentModerationService.allows("Never share your OTP"))
+    }
     @MainActor func testProfileCodecRejectsContent() throws {
         var profile = UserProfile()
         profile.name = "Alex"

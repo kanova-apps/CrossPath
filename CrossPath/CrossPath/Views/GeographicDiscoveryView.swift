@@ -16,6 +16,8 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
     }
     func start() {
         active = true
+        message = ""
+        location = nil
         manager.requestWhenInUseAuthorization()
         updateAuthorization()
     }
@@ -32,7 +34,8 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         Task { @MainActor [weak self] in self?.updateAuthorization() }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let last = locations.last else { return }
+        guard let last = locations.last, last.horizontalAccuracy >= 0,
+              abs(last.timestamp.timeIntervalSinceNow) < 60 else { return }
         Task { @MainActor [weak self] in
             guard let self, self.active else { return }
             self.location = last

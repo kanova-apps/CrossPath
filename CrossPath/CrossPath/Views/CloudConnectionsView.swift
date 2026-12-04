@@ -78,33 +78,120 @@ struct CloudConversationView: View {
     @State private var error = ""
     @State private var busy = false
     @State private var pendingID = UUID()
+    @State private var reportTarget: CloudMessageRow?
+    @State private var reportNotice = ""
+    @State private var viewer: UUID?
+    @State private var live = false
+    @State private var refreshGeneration = 0
+    private struct Report: Encodable { let p_message: UUID; let p_reason: String }
     private struct Send: Encodable { let p_connection: UUID; let p_id: UUID; let p_body: String }
     var body: some View {
         VStack {
-            List(rows) { row in Text(row.body) }
+            List(rows) { row in
+                Text(row.body).contextMenu {
+                    if let viewer, viewer != row.sender {
+                        Button("Report message", role: .destructive) { reportTarget = row }
+                    }
+                }
+            }
+            Text(live ? "Live updates" : "Periodic refresh").font(.caption).foregroundStyle(.secondary)
+            if !reportNotice.isEmpty { Text(reportNotice).font(.caption) }
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
             HStack {
                 TextField("Message", text: $draft).disabled(busy).onChange(of: draft) { _, _ in pendingID = UUID() }
                 Button("Send") { send() }.disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.count > 2000)
             }.padding()
         }.navigationTitle("Messages")
-        .task { while !Task.isCancelled { await refresh(); do { try await Task.sleep(for: .seconds(3)) } catch { break } } }
+        .confirmationDialog("Report this message?", isPresented: Binding(get: { reportTarget != nil }, set: { if !$0 { reportTarget = nil } }), titleVisibility: .visible, presenting: reportTarget) { row in
+            ForEach(["harassment", "spam", "unsafe", "other"], id: \.self) { reason in
+                Button(reason.capitalized) { report(row, reason: reason) }
+            }
+        } message: { _ in Text("The message and selected reason will be shared with moderators.") }
+        .task(id: connection) { await observeMessages() }
+        .onDisappear { rows = []; viewer = nil; draft = ""; reportTarget = nil; reportNotice = ""; live = false; refreshGeneration += 1 }
+    }
+    private func observeMessages() async {
+        guard let client = SupabaseClientProvider.shared.client,
+              let user = try? await client.auth.session.user.id else { return }
+        viewer = user
+        let channel = client.realtimeV2.channel("crosspath-messages-\(UUID().uuidString)")
+        // RLS limits visible inserts; never display event payloads directly.
+        let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: "crosspath_messages")
+        await refresh()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                do {
+                    try await channel.subscribeWithError()
+                    guard !Task.isCancelled, viewer == user else { return }
+                    live = true
+                    await refresh()
+                    for await _ in inserts {
+                        guard !Task.isCancelled, viewer == user else { break }
+                        await refresh()
+                    }
+                } catch { /* periodic reconciliation remains active */ }
+                live = false
+            }
+            group.addTask { @MainActor in
+                for await (_, session) in client.auth.authStateChanges {
+                    guard !Task.isCancelled else { break }
+                    if session?.user.id != user {
+                        clearConversation()
+                        break
+                    }
+                }
+            }
+            group.addTask { @MainActor in
+                while !Task.isCancelled, viewer == user {
+                    do { try await Task.sleep(for: .seconds(live ? 30 : 5)) } catch { break }
+                    guard !Task.isCancelled else { break }
+                    await refresh()
+                }
+            }
+            // A failed subscription must not terminate fallback refresh.
+            while !Task.isCancelled, viewer == user {
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
+            }
+            group.cancelAll()
+            await client.realtimeV2.removeChannel(channel)
+        }
+        live = false
+    }
+    private func clearConversation() {
+        refreshGeneration += 1
+        rows = []; viewer = nil; draft = ""; reportTarget = nil; reportNotice = ""; live = false
     }
     private func refresh() async {
-        guard let client = SupabaseClientProvider.shared.client else { rows = []; return }
+        guard let client = SupabaseClientProvider.shared.client, let expected = viewer else { rows = []; return }
+        refreshGeneration += 1
+        let generation = refreshGeneration
         do {
             let user = try await client.auth.session.user.id
+            guard user == expected else { clearConversation(); return }
             let result: [CloudMessageRow] = try await client.from("crosspath_messages").select().eq("connection_id", value: connection.uuidString).order("created_at", ascending: false).limit(100).execute().value
-            guard !Task.isCancelled, try await client.auth.session.user.id == user else { rows = []; return }
-            rows = Array(result.reversed())
-        } catch { rows = []; self.error = error.localizedDescription }
+            guard !Task.isCancelled, viewer == expected, generation == refreshGeneration, try await client.auth.session.user.id == user else { return }
+            rows = Array(result.reversed()); error = ""
+        } catch { if viewer == expected, generation == refreshGeneration, !Task.isCancelled { rows = []; self.error = error.localizedDescription } }
+    }
+    private func report(_ row: CloudMessageRow, reason: String) {
+        guard let client = SupabaseClientProvider.shared.client, let viewer else { return }
+        Task {
+            do {
+                guard try await client.auth.session.user.id == viewer else { return }
+                try await client.rpc("crosspath_report_message", params: Report(p_message: row.id, p_reason: reason)).execute()
+                guard try await client.auth.session.user.id == viewer else { return }
+                reportNotice = "Report submitted."
+            } catch { self.error = error.localizedDescription }
+        }
     }
     private func send() {
-        guard !busy, let client = SupabaseClientProvider.shared.client else { return }
+        guard !busy, let client = SupabaseClientProvider.shared.client, let expected = viewer else { return }
         busy = true
         let payload = Send(p_connection: connection, p_id: pendingID, p_body: draft)
         Task { defer { busy = false }; do {
+            guard viewer == expected, try await client.auth.session.user.id == expected else { return }
             try await client.rpc("crosspath_send", params: payload).execute()
+            guard viewer == expected, try await client.auth.session.user.id == expected else { return }
             draft = ""; pendingID = UUID(); error = ""; await refresh()
         } catch { self.error = error.localizedDescription } }
     }

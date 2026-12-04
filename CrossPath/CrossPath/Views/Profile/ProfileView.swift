@@ -11,6 +11,8 @@ struct ProfileView: View {
 
     @EnvironmentObject private var viewModel: DiscoveryViewModel
 
+    @EnvironmentObject private var authentication: AuthenticationViewModel
+
     @State private var interestInput = ""
     @State private var showSaved = false
 
@@ -64,6 +66,7 @@ struct ProfileView: View {
             }
             Section("Preferences") {
                 
+                #if DEBUG
                 NavigationLink {
                     CloudAccountView()
                 } label: {
@@ -73,41 +76,20 @@ struct ProfileView: View {
                     )
                 }
                 
-                #if DEBUG
-                NavigationLink {
-                    CloudProfileToolsView()
-                } label: {
-                    Label(
-                        "Cloud Tools",
-                        systemImage: "icloud"
-                    )
+                if authentication.configured && authentication.signedIn && !authentication.recovery {
+                    NavigationLink {
+                        CloudProfileToolsView()
+                    } label: {
+                        Label("Cloud Profile Tools (Preview)", systemImage: "icloud")
+                    }
+                    NavigationLink {
+                        CloudConnectionsView()
+                    } label: {
+                        Label("Cloud Connections (Preview)", systemImage: "person.2")
+                    }
                 }
                 #endif
-                
-                /*
-                #if DEBUG
-                NavigationLink {
-                    GeographicDiscoveryView()
-                } label: {
-                    Label(
-                        "Geographic Discovery",
-                        systemImage: "location"
-                    )
-                }
-                #endif
-                */
-                
-                #if DEBUG
-                NavigationLink {
-                    CloudConnectionsView()
-                } label: {
-                    Label(
-                        "Cloud Connections",
-                        systemImage: "person.2"
-                    )
-                }
-                #endif
-                
+
                 NavigationLink {
                     PrivacySettingsView()
                 } label: {
@@ -380,7 +362,7 @@ struct ProfileView: View {
             )
 
             Label(
-                "Your profile is shared only while discovery is active",
+                "Local discovery shares your profile while active",
                 systemImage: "person.crop.circle"
             )
 

@@ -10,6 +10,7 @@ final class AuthenticationViewModel: ObservableObject {
     @Published private(set) var recovery = false
     @Published private(set) var signedIn = false
     @Published private(set) var message = ""
+    private var observing = false
     private let service: AuthenticationService?
     var configured: Bool { service != nil }
 
@@ -18,7 +19,10 @@ final class AuthenticationViewModel: ObservableObject {
     }
 
     func observe() async {
+        guard !observing else { return }
         guard let service else { restoring = false; return }
+        observing = true
+        defer { observing = false }
         for await (event, session) in await service.client.auth.authStateChanges {
             if Task.isCancelled { return }
             if event == .passwordRecovery { recovery = true }
@@ -37,7 +41,25 @@ final class AuthenticationViewModel: ObservableObject {
             try await $0.signUp(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
         }
     }
-    func signOut() async { await perform { try await $0.signOut() } }
+    func signOut() async {
+        await perform {
+            try? await CloudBackendService(client: $0.client).stopPresence()
+            try await $0.signOut()
+        }
+    }
+    func deleteAccount() async {
+        await perform(success: "Cloud account deleted. Local data remains on this device.") {
+            try await CloudBackendService(client: $0.client).deleteAccount()
+        }
+    }
+    func handleCallback(_ url: URL) async {
+        guard url.scheme == "crosspath-auth", url.host == "callback",
+              ["/recovery", "/confirmation"].contains(url.path) else { return }
+        await perform {
+            _ = try await $0.client.auth.session(from: url)
+            if url.path == "/recovery" { self.recovery = true }
+        }
+    }
     func requestRecovery(_ email: String) async {
         await perform(success: "If the account is eligible, a recovery email will be sent.") {
             try await $0.requestRecovery(email: email.trimmingCharacters(in: .whitespacesAndNewlines))

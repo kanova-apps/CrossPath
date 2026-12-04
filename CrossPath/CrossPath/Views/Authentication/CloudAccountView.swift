@@ -5,6 +5,7 @@ struct CloudAccountView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var registering = false
+    @State private var confirmDelete = false
 
     var body: some View {
         Form {
@@ -18,11 +19,16 @@ struct CloudAccountView: View {
                     SecureField("New password", text: $password).textContentType(.newPassword)
                     Button("Update password") { let value = password; password = ""; Task { await model.updatePassword(value) } }
                         .disabled(password.count < 12 || model.busy)
+                    Button("Cancel recovery", role: .cancel) { Task { await model.signOut() } }.disabled(model.busy)
                 }
             } else if model.signedIn {
                 Section("Signed in") {
                     Text(model.email ?? "Cloud account")
                     Button("Sign out", role: .destructive) { Task { await model.signOut() } }.disabled(model.busy)
+                }
+                Section("Account management") {
+                    Button("Delete cloud account", role: .destructive) { confirmDelete = true }.disabled(model.busy)
+                    Text("Cloud deletion does not remove local profiles or messages from this device.").font(.caption)
                 }
             } else {
                 Section(registering ? "Create account" : "Sign in") {
@@ -40,5 +46,10 @@ struct CloudAccountView: View {
             if model.busy { ProgressView() }
             if !model.message.isEmpty { Text(model.message) }
         }.navigationTitle("Cloud Account")
+        .confirmationDialog("Permanently delete your cloud account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete cloud account", role: .destructive) { Task { await model.deleteAccount() } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onChange(of: model.signedIn) { _, _ in password = "" }
     }
 }

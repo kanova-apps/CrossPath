@@ -11,9 +11,10 @@ struct ReportUserView: View {
     @State private var consent = false
     @State private var status = ""
     @State private var blocked = false
+    @State private var reportID = UUID()
 
     private var draft: String {
-        ReportService.draft(profileID: profile.id, reason: reason, details: details)
+        ReportService.draft(profileID: profile.id, reason: reason, details: details, reportID: reportID)
     }
 
     var body: some View {
@@ -32,6 +33,8 @@ struct ReportUserView: View {
                     .onChange(of: details) { _, value in
                         if value.count > 500 { details = String(value.prefix(500)) }
                         consent = false
+                        status = ""
+                        reportID = UUID()
                     }
                 Text("\(details.count)/500 characters").font(.caption)
                 Text("Avoid including passwords or unnecessary personal information.").font(.caption)
@@ -40,7 +43,7 @@ struct ReportUserView: View {
                 Text(AppConfiguration.supportEmail)
                 Text(draft).font(.footnote).textSelection(.enabled)
                 Toggle("I agree to share this report with Kanova Support", isOn: $consent)
-                Text("Your email app will open with a draft. You must send it yourself. CrossPath cannot confirm delivery.").font(.caption)
+                Text("Your email app will open with a draft. You must send it yourself. CrossPath cannot confirm delivery. Keep the report ID for follow-up.").font(.caption)
             }
             Section {
                 Button("Open Email Draft") {
@@ -57,14 +60,18 @@ struct ReportUserView: View {
                 if !status.isEmpty { Text(status).font(.footnote) }
             }
             Section("Protect yourself") {
-                Button(blocked ? "User Blocked" : "Block User", role: .destructive) {
+                Button(blocked || viewModel.isBlocked(profile.id) ? "User Blocked" : "Block User", role: .destructive) {
                     blocked = viewModel.blockProfile(profile)
                     if !blocked { status = "Unable to block this user." }
-                }.disabled(blocked)
+                }.disabled(blocked || viewModel.isBlocked(profile.id))
                 Text("Blocking is independent of reporting and takes effect locally.").font(.caption)
             }
         }
-        .onChange(of: reason) { _, _ in consent = false }
+        .onChange(of: reason) { _, _ in
+            consent = false
+            status = ""
+            reportID = UUID()
+        }
         .navigationTitle("Report User")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }

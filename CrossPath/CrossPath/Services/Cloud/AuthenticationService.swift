@@ -9,7 +9,7 @@ final class AuthenticationService {
         _ = try await client.auth.signIn(email: email, password: password)
     }
     func signUp(email: String, password: String) async throws {
-        _ = try await client.auth.signUp(email: email, password: password)
+        _ = try await client.auth.signUp(email: email, password: password, redirectTo: URL(string: "crosspath-auth://callback/confirmation"))
     }
     func signOut() async throws { try await client.auth.signOut() }
     func requestRecovery(email: String) async throws {

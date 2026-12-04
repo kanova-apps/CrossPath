@@ -60,7 +60,17 @@ struct DiscoveryView: View {
                 discoveryContent
 
                 #if DEBUG
-                UnifiedDiscoveryPanel()
+                NavigationLink {
+                    ScrollView {
+                        UnifiedDiscoveryPanel()
+                            .padding(16)
+                    }
+                    .navigationTitle("Discovery Preview")
+                } label: {
+                    Label("Unified Discovery Preview", systemImage: "location.magnifyingglass")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
                 #endif
                 
                 nearbyOpportunitiesSection

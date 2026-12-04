@@ -9,7 +9,9 @@ nonisolated enum ContentModerationService {
         "you should kill yourself", "i will hurt you", "i will murder you",
         "i will find and kill you", "send nude photos", "send naked pictures",
         "send me naked pictures", "send me your password",
-        "send me your verification code", "give me your bank password"
+        "send me your verification code", "give me your bank password", "send me your otp",
+        "give me your verification code", "i will stalk you",
+        "i will beat you up", "send me explicit pictures"
     ]
 
     static func allows(_ text: String) -> Bool {
@@ -17,7 +19,14 @@ nonisolated enum ContentModerationService {
         let cleaned = String(String.UnicodeScalarView(normalized.unicodeScalars.filter { $0.properties.generalCategory != .format }))
         let words = cleaned.split { !$0.isLetter && !$0.isNumber }
         let canonical = " " + words.joined(separator: " ") + " "
-        return !prohibitedPhrases.contains { canonical.contains(" " + $0 + " ") }
+        // Match common digit substitutions without changing the original content.
+        let substitutions: [Character: Character] = ["0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"]
+        let folded = String(canonical.map { substitutions[$0] ?? $0 })
+        // Match complete words or phrases, not substrings of innocent words.
+        return !prohibitedPhrases.contains { phrase in
+            let pattern = " " + phrase + " "
+            return canonical.contains(pattern) || folded.contains(pattern)
+        }
     }
 
     /// Hide newly disallowed historical messages without destroying stored evidence.
