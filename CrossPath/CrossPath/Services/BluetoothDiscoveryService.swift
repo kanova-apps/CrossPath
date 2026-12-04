@@ -197,13 +197,20 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
 
         centralManager = CBCentralManager(
             delegate: self,
-            queue: .main
+            queue: nil,
+            options: [
+                CBCentralManagerOptionShowPowerAlertKey: true
+            ]
         )
 
         peripheralManager = CBPeripheralManager(
             delegate: self,
-            queue: .main
+            queue: nil,
+            options: [
+                CBPeripheralManagerOptionShowPowerAlertKey: true
+            ]
         )
+        
         updateBluetoothState()
     }
 

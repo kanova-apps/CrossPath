@@ -15,59 +15,88 @@ struct CloudMessageRow: Decodable, Identifiable {
 }
 @MainActor
 struct CloudConnectionsView: View {
+    var peer: CloudProfile? = nil
     @State private var rows: [CloudConnectionRow] = []
     @State private var account: UUID?
-    @State private var target = ""
     @State private var error = ""
     @State private var busy = false
+    @State private var loaded = false
+    @State private var generation = 0
     private struct Request: Encodable { let p_recipient: UUID }
     private struct Response: Encodable { let p_id: UUID; let p_status: String }
+
+    private var visibleRows: [CloudConnectionRow] {
+        rows.filter { row in
+            (row.status == "pending" || row.status == "accepted") &&
+            (peer == nil || row.sender == peer?.user_id || row.recipient == peer?.user_id)
+        }
+    }
     var body: some View {
         List {
-            Section("Development request") {
-                TextField("Recipient account UUID", text: $target).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("Send request") { perform { client in
-                    guard let id = UUID(uuidString: target) else { return }
-                    try await client.rpc("crosspath_request", params: Request(p_recipient: id)).execute()
-                }}.disabled(busy || UUID(uuidString: target) == nil)
+            if let peer {
+                Section("Profile") {
+                    Text(peer.display_name).font(.headline)
+                    Text(peer.profession)
+                    if !peer.bio.isEmpty { Text(peer.bio) }
+                    if !peer.interests.isEmpty { Text(peer.interests.joined(separator: ", ")).font(.caption) }
+                    if loaded && visibleRows.isEmpty && account != nil && account != peer.user_id {
+                        Button("Connect", systemImage: "person.badge.plus") {
+                            perform { client in
+                                try await client.rpc("crosspath_request", params: Request(p_recipient: peer.user_id)).execute()
+                            }
+                        }.disabled(busy)
+                    }
+                }
             }
-            Section("Connections") {
-                ForEach(rows) { row in
-                    VStack(alignment: .leading) {
-                        Text((row.sender == account ? row.recipient : row.sender).uuidString).font(.caption)
-                        Text(row.status.capitalized)
-                        if row.status == "accepted" { NavigationLink("Messages") { CloudConversationView(connection: row.id) } }
-                        if row.status == "pending" {
-                            if row.recipient == account {
-                                Button("Accept") { respond(row, "accepted") }.buttonStyle(.borderless)
-                                Button("Decline") { respond(row, "declined") }.buttonStyle(.borderless)
-                            } else { Button("Cancel") { respond(row, "cancelled") }.buttonStyle(.borderless) }
+            Section(peer == nil ? "Requests & connections" : "Connection status") {
+                if !loaded { ProgressView("Loading connections…") }
+                else if visibleRows.isEmpty && peer == nil { Text("No requests or connections yet.").foregroundStyle(.secondary) }
+                ForEach(visibleRows) { row in
+                    VStack(alignment: .leading, spacing: 8) {
+                        let other = row.sender == account ? row.recipient : row.sender
+                        Text(peer?.display_name ?? "Member · " + String(other.uuidString.prefix(8))).font(.headline)
+                        if row.status == "accepted" {
+                            Label("Connected", systemImage: "checkmark.circle")
+                            NavigationLink("Send message") { CloudConversationView(connection: row.id) }
+                        } else if row.recipient == account {
+                            Text("Incoming request")
+                            Button("Accept") { respond(row, "accepted") }.buttonStyle(.borderless)
+                            Button("Decline", role: .destructive) { respond(row, "declined") }.buttonStyle(.borderless)
+                        } else {
+                            Text("Request sent · Waiting for acceptance")
+                            Button("Cancel request", role: .cancel) { respond(row, "cancelled") }.buttonStyle(.borderless)
                         }
                     }.disabled(busy)
                 }
             }
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
-        }.navigationTitle("Cloud Connections")
+        }.navigationTitle(peer == nil ? "Connections" : "Nearby profile")
         .refreshable { await refresh() }
-        .task { while !Task.isCancelled { await refresh(); do { try await Task.sleep(for: .seconds(5)) } catch { break } } }
+        .task { while !Task.isCancelled { if !busy { await refresh() }; do { try await Task.sleep(for: .seconds(5)) } catch { break } } }
     }
     private func refresh() async {
-        guard let client = SupabaseClientProvider.shared.client else { rows = []; account = nil; return }
+        generation += 1
+        let current = generation
+        guard let client = SupabaseClientProvider.shared.client else { rows = []; account = nil; loaded = false; error = "Cloud unavailable"; return }
         do {
             let user = try await client.auth.session.user.id
-            if account != user { rows = []; account = user }
-            let result: [CloudConnectionRow] = try await client.from("crosspath_connections").select().order("created_at", ascending: false).limit(100).execute().value
-            guard !Task.isCancelled, try await client.auth.session.user.id == user else { rows = []; return }
-            rows = result; error = ""
-        } catch { rows = []; account = nil; self.error = error.localizedDescription }
+            guard current == generation, !Task.isCancelled else { return }
+            if account != user { rows = []; loaded = false; account = user }
+            let result: [CloudConnectionRow] = try await client.from("crosspath_connections").select().in("status", values: ["pending", "accepted"]).order("created_at", ascending: false).limit(100).execute().value
+            guard !Task.isCancelled, current == generation, try await client.auth.session.user.id == user, current == generation else { return }
+            rows = result; loaded = true; error = ""
+        } catch { if current == generation && !Task.isCancelled { rows = []; account = nil; loaded = false; self.error = error.localizedDescription } }
     }
     private func respond(_ row: CloudConnectionRow, _ status: String) {
         perform { client in try await client.rpc("crosspath_respond", params: Response(p_id: row.id, p_status: status)).execute() }
     }
     private func perform(_ operation: @escaping @MainActor (SupabaseClient) async throws -> Void) {
-        guard !busy, let client = SupabaseClientProvider.shared.client else { return }
-        busy = true
-        Task { defer { busy = false }; do { try await operation(client); await refresh() } catch { self.error = error.localizedDescription } }
+        guard !busy, loaded, let expected = account, let client = SupabaseClientProvider.shared.client else { return }
+        busy = true; generation += 1
+        Task { defer { busy = false }; do {
+            guard try await client.auth.session.user.id == expected else { await refresh(); return }
+            try await operation(client); await refresh()
+        } catch { let notice = error.localizedDescription; await refresh(); self.error = notice } }
     }
 }
 @MainActor

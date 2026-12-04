@@ -26,6 +26,8 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        manager.pausesLocationUpdatesAutomatically = false
+        manager.distanceFilter = kCLDistanceFilterNone
     }
     func start() {
         active = true
@@ -35,7 +37,12 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         updateAuthorization()
     }
-    func stop() { active = false; manager.stopUpdatingLocation(); location = nil }
+    func retryFix() {
+        guard active, authorized else { return }
+        manager.stopUpdatingLocation()
+        manager.startUpdatingLocation()
+    }
+    func stop() { active = false; message = ""; manager.stopUpdatingLocation(); location = nil }
     private func updateAuthorization() {
         guard active else { return }
         switch manager.authorizationStatus {
@@ -54,6 +61,7 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         Task { @MainActor [weak self] in
             guard let self, self.active, self.authorized, Self.validFix(last) else { return }
             self.location = last
+            self.message = ""
         }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -90,6 +98,7 @@ struct GeographicDiscoveryView: View {
                         Text(profile.display_name).font(.headline)
                         Text(profile.profession).font(.subheadline)
                         Text(profile.bio).font(.caption)
+                        NavigationLink("View profile & connect") { CloudConnectionsView(peer: profile) }
                     }
                 }
             }

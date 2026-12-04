@@ -19,14 +19,66 @@ struct DiscoveryFilterView: View {
 
     // MARK: - Initialization
 
-    init(filter: DiscoveryFilter) {
+    @EnvironmentObject private var authentication: AuthenticationViewModel
+    @Binding private var gpsEnabled: Bool
+    @Binding private var gpsRadius: Int
+    @Binding private var resultSource: String
+    @Binding private var resultQuery: String
+    @Binding private var minimumOverlap: Int
+    @Binding private var gpsBusy: Bool
+
+    init(filter: DiscoveryFilter, gpsEnabled: Binding<Bool> = .constant(false), gpsRadius: Binding<Int> = .constant(5), resultSource: Binding<String> = .constant("All"), resultQuery: Binding<String> = .constant(""), minimumOverlap: Binding<Int> = .constant(0), gpsBusy: Binding<Bool> = .constant(false)) {
         _draft = State(initialValue: filter)
+        _gpsEnabled = gpsEnabled
+        _gpsRadius = gpsRadius
+        _resultSource = resultSource
+        _resultQuery = resultQuery
+        _minimumOverlap = minimumOverlap
+        _gpsBusy = gpsBusy
+    }
+
+    private var sessionBusy: Bool { viewModel.isDiscovering || viewModel.isStartingDiscovery }
+
+    private var providerSection: some View {
+        Section {
+            Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
+                .disabled(sessionBusy)
+            if viewModel.bluetoothDiscoveryEnabled {
+                Text(viewModel.bluetoothStatus).font(.caption).foregroundStyle(.secondary)
+            }
+            #if DEBUG || CROSSPATH_BETA
+            Toggle("Wi-Fi discovery (Beta)", isOn: $viewModel.wifiDiscoveryEnabled)
+                .disabled(sessionBusy)
+            Toggle("Location discovery (opt-in)", isOn: $gpsEnabled)
+                .disabled(sessionBusy || gpsBusy || !authentication.configured || !authentication.signedIn || authentication.recovery)
+            if gpsEnabled {
+                Picker("GPS radius", selection: $gpsRadius) {
+                    ForEach([1, 5, 10, 15, 25], id: \.self) { Text("\($0) km").tag($0) }
+                }.disabled(sessionBusy || gpsBusy)
+                Text("Rounded coordinates are shared during discovery. A cloud account and Bluetooth or Wi-Fi are required. Local and cloud identities remain separate.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            #endif
+        } header: { Text("Discovery methods") } footer: {
+            Text(sessionBusy ? "Stop discovery to change methods. Settings here take effect immediately." : "Method settings take effect immediately, even if you cancel filters.")
+        }
     }
 
     // MARK: - Body
 
     var body: some View {
         Form {
+            providerSection
+            #if DEBUG || CROSSPATH_BETA
+            Section("Nearby results · changes immediately") {
+                Picker("Source", selection: $resultSource) {
+                    ForEach(["All", "Bluetooth", "Wi-Fi", "GPS"], id: \.self) { Text($0).tag($0) }
+                }
+                TextField("Search profiles", text: $resultQuery)
+                Stepper("Interest overlap: \(minimumOverlap)%", value: $minimumOverlap, in: 0...100, step: 10)
+                Button("Reset nearby results") { resultSource = "All"; resultQuery = ""; minimumOverlap = 0 }
+            }
+            #endif
             intentSection
 
             availabilitySection
@@ -41,7 +93,7 @@ struct DiscoveryFilterView: View {
 
             resetSection
         }
-        .navigationTitle("Discovery Filters")
+        .navigationTitle("Discovery Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

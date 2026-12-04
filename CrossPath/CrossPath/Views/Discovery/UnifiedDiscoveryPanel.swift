@@ -40,22 +40,23 @@ struct UnifiedDiscoveryEntry: Identifiable, Equatable {
 
 struct UnifiedDiscoveryPanel: View {
     var showResults: Bool = true
-    @State private var showLocationSettings = false
+    var showRadar: Bool = false
     @EnvironmentObject private var viewModel: DiscoveryViewModel
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var location = GeographicLocation()
-    @State private var enabled = false
+    @Binding var enabled: Bool
     @State private var worker: Task<Void, Never>?
     @State private var runningSession: UUID?
-    @State private var radius = 5
+    @Binding var radius: Int
     @State private var rows: [CloudProfile] = []
     @State private var expires = Date.distantPast
     @State private var message = ""
     @State private var stopping = false
     @State private var selectedLocalUser: NearbyUser?
-    @State private var query = ""
-    @State private var source = "All"
-    @State private var minimum = 0
+    @Binding var query: String
+    @Binding var source: String
+    @Binding var minimum: Int
+    @Binding var busy: Bool
     @State private var pendingBlocks = Set<UUID>()
     @State private var sessionAccount: UUID?
     @State private var generation = UUID()
@@ -73,27 +74,18 @@ struct UnifiedDiscoveryPanel: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Location discovery").font(.headline)
-            Toggle("Location discovery (opt-in)", isOn: $enabled)
-                .disabled(stopping || worker != nil || viewModel.isDiscovering || viewModel.isStartingDiscovery || !authentication.configured || !authentication.signedIn || authentication.recovery)
-            DisclosureGroup("Radius & location privacy", isExpanded: $showLocationSettings) {
-                VStack(alignment: .leading, spacing: 8) {
-            Picker("GPS radius", selection: $radius) { ForEach([1,5,10,15,25], id: \.self) { Text("\($0) km").tag($0) } }.disabled(stopping || worker != nil || viewModel.isDiscovering || viewModel.isStartingDiscovery)
-                    Text("Optional. Rounded coordinates are shared with the server during discovery. A cloud account and Bluetooth or Wi-Fi are required. Local and cloud identities remain separate.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.top, 8)
+            if enabled || stopping {
+                Label(stopping ? "Stopping location discovery…" : (message.isEmpty ? "Location discovery ready" : message), systemImage: "location.circle")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            if !message.isEmpty { Text(message).font(.caption) }
-            if !location.message.isEmpty { Text(location.message).font(.caption) }
-            if showResults {
-            Picker("Source", selection: $source) { ForEach(["All","Bluetooth","Wi-Fi","GPS"], id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented)
-            TextField("Search profiles", text: $query).textFieldStyle(.roundedBorder)
-            Stepper("Minimum interest overlap: \(minimum)%", value: $minimum, in: 0...100, step: 10)
+            if showResults || showRadar {
             TimelineView(.periodic(from: .now, by: enabled ? 5 : 60)) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     let results = entries
                     Text("\(results.count) matching profiles").font(.caption).foregroundStyle(.secondary)
+                    if showRadar {
+                        unifiedRadar(results)
+                    } else {
                     ForEach(results) { entry in
                         VStack(alignment: .leading) {
                             HStack { Text(entry.name).font(.headline); Spacer(); Text(entry.source).font(.caption) }
@@ -105,12 +97,18 @@ struct UnifiedDiscoveryPanel: View {
                                 }
                             }
                             if case let .cloud(id) = entry.id {
+                                if let profile = rows.first(where: { $0.user_id == id }) {
+                                    NavigationLink("View profile & connect") {
+                                        CloudConnectionsView(peer: profile)
+                                    }
+                                }
                                 Button("Block cloud account", role: .destructive) {
                                     blockCloud(id)
                                 }.disabled(sessionAccount == nil || pendingBlocks.contains(id))
                             }
                         }
                         Divider()
+                    }
                     }
                     if results.isEmpty { Text("No matching profiles").foregroundStyle(.secondary) }
                 }
@@ -121,6 +119,7 @@ struct UnifiedDiscoveryPanel: View {
             NavigationStack { NearbyProfileView(user: user) }
                 .environmentObject(viewModel)
         }
+        .onChange(of: worker != nil || stopping, initial: true) { _, value in busy = value }
         .onChange(of: viewModel.discoverySession?.id) { _, id in
             if let id { start(session: id) } else { stop() }
         }
@@ -133,11 +132,66 @@ struct UnifiedDiscoveryPanel: View {
         .onChange(of: authentication.recovery) { _, value in if value { stop() } }
         .onChange(of: authentication.signedIn) { _, _ in stop() }
     }
+    private func unifiedRadar(_ results: [UnifiedDiscoveryEntry]) -> some View {
+        VStack(spacing: 12) {
+            GeometryReader { geometry in
+                let size = min(geometry.size.width, geometry.size.height)
+                ZStack {
+                    ForEach(1...3, id: \.self) { ring in
+                        Circle().stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                            .frame(width: size * CGFloat(ring) / 3, height: size * CGFloat(ring) / 3)
+                    }
+                    Image(systemName: "location.circle.fill").foregroundStyle(.teal)
+                    ForEach(Array(results.prefix(8).enumerated()), id: \.element.id) { index, entry in
+                        let angle = Double(index) * 2 * Double.pi / Double(max(1, min(results.count, 8))) - Double.pi / 2
+                        radarMarker(entry)
+                            .position(x: geometry.size.width / 2 + CGFloat(cos(angle)) * size * 0.33,
+                                      y: geometry.size.height / 2 + CGFloat(sin(angle)) * size * 0.33)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .accessibilityLabel("Nearby profiles radar")
+            Text("Illustrative positions only — not actual direction or distance.")
+                .font(.caption).foregroundStyle(.secondary)
+            if results.count > 8 {
+                Text("Showing 8 of \(results.count) profiles. Switch to List to see everyone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func radarMarker(_ entry: UnifiedDiscoveryEntry) -> some View {
+        if case let .local(id) = entry.id {
+            Button {
+                selectedLocalUser = viewModel.filteredUsers.first { $0.profile.id == id }
+            } label: { markerLabel(entry) }.buttonStyle(.plain)
+        } else if case let .cloud(id) = entry.id,
+                  let profile = rows.first(where: { $0.user_id == id }) {
+            NavigationLink { CloudConnectionsView(peer: profile) } label: { markerLabel(entry) }
+                .buttonStyle(.plain)
+        }
+    }
+
+    private func markerLabel(_ entry: UnifiedDiscoveryEntry) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: entry.source == "GPS" ? "location.circle.fill" : entry.source == "Wi-Fi" ? "wifi.circle.fill" : "person.crop.circle.fill")
+                .font(.title2).foregroundStyle(Color.teal)
+            Text(entry.name).font(.caption2).lineLimit(1).frame(maxWidth: 72)
+            Text(entry.source).font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityLabel("\(entry.name), \(entry.source)")
+    }
+
     @MainActor private func start(session: UUID) {
         guard enabled, worker == nil, !stopping, authentication.configured,
               authentication.signedIn, !authentication.recovery,
               viewModel.isDiscovering, viewModel.discoverySession?.id == session else { return }
         runningSession = session
+        message = "Waiting for location"
         worker = Task { @MainActor in
             await run(session: session)
             location.stop()
@@ -155,6 +209,7 @@ struct UnifiedDiscoveryPanel: View {
                 await cleanup.value
             }
             runningSession = nil; worker = nil; stopping = false; enabled = false
+            if message == "GPS discovery active" || message == "Waiting for location" { message = "Location discovery stopped" }
         }
     }
     @MainActor private func isCurrent(_ session: UUID) -> Bool {
@@ -170,20 +225,26 @@ struct UnifiedDiscoveryPanel: View {
             guard isCurrent(session) else { return }
             sessionAccount = account
             location.start()
-            var published = false
             while isCurrent(session) {
                 guard try await client.auth.session.user.id == account, isCurrent(session) else { return }
                 if location.authorizationUnavailable { return }
+                do {
                 if let fix = location.usableFix {
                     try await client.rpc("crosspath_geo_publish", params: Coordinates(p_lat: (fix.coordinate.latitude*100).rounded()/100, p_lon: (fix.coordinate.longitude*100).rounded()/100)).execute()
-                    published = true
-                    guard isCurrent(session), location.usableFix != nil else { return }
+                    guard isCurrent(session) else { return }
+                    guard location.usableFix != nil else { rows = []; expires = .distantPast; message = "Waiting for location"; try await Task.sleep(for: .seconds(15)); continue }
                     let result: [CloudProfile] = try await client.rpc("crosspath_geo_search", params: Radius(p_radius: radius)).execute().value
-                    guard isCurrent(session), try await client.auth.session.user.id == account, isCurrent(session), location.usableFix != nil else { return }
+                    guard isCurrent(session), try await client.auth.session.user.id == account, isCurrent(session) else { return }
+                    guard location.usableFix != nil else { rows = []; expires = .distantPast; message = "Waiting for location"; try await Task.sleep(for: .seconds(15)); continue }
                     rows = result.filter { !pendingBlocks.contains($0.user_id) }; expires = Date().addingTimeInterval(20); message = "GPS discovery active"
                 } else {
                     rows = []; expires = .distantPast; message = "Waiting for location"
-                    if published { return }
+                    location.retryFix()
+                }
+                } catch is CancellationError { return } catch {
+                    guard isCurrent(session) else { return }
+                    rows = []; expires = .distantPast
+                    message = "GPS retrying: \(error.localizedDescription)"
                 }
                 try await Task.sleep(for: .seconds(15))
             }
@@ -211,6 +272,7 @@ struct UnifiedDiscoveryPanel: View {
     }
     @MainActor private func stop() {
         enabled = false
+        message = "Location discovery stopped"
         generation = UUID(); pendingBlocks.removeAll()
         location.stop(); rows = []; expires = .distantPast
         if let worker {

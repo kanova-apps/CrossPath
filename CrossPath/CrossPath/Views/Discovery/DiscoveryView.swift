@@ -14,11 +14,18 @@ struct DiscoveryView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @EnvironmentObject private var authentication: AuthenticationViewModel
+
     @State private var selectedUser: NearbyUser?
     @State private var displayMode: DisplayMode = .radar
     
     @State private var showFilters = false
-    @State private var showProviderSettings = false
+    @State private var gpsEnabled = false
+    @State private var gpsRadius = 5
+    @State private var resultSource = "All"
+    @State private var resultQuery = ""
+    @State private var minimumOverlap = 0
+    @State private var gpsBusy = false
     
     @State private var selectedOpportunity: ConnectionOpportunity?
 
@@ -46,7 +53,7 @@ struct DiscoveryView: View {
                 displayModeSection
 
                 #if DEBUG || CROSSPATH_BETA
-                UnifiedDiscoveryPanel(showResults: displayMode == .list)
+                UnifiedDiscoveryPanel(showResults: displayMode == .list, showRadar: displayMode == .radar, enabled: $gpsEnabled, radius: $gpsRadius, query: $resultQuery, source: $resultSource, minimum: $minimumOverlap, busy: $gpsBusy)
                     .padding(14)
                     .background(CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 #endif
@@ -90,7 +97,7 @@ struct DiscoveryView: View {
         .sheet(isPresented: $showFilters) {
             NavigationStack {
                 DiscoveryFilterView(
-                    filter: viewModel.filter
+                    filter: viewModel.filter, gpsEnabled: $gpsEnabled, gpsRadius: $gpsRadius, resultSource: $resultSource, resultQuery: $resultQuery, minimumOverlap: $minimumOverlap, gpsBusy: $gpsBusy
                 )
             }
             .environmentObject(viewModel)
@@ -341,7 +348,7 @@ struct DiscoveryView: View {
                     .disabled(viewModel.isStartingDiscovery)
                 }
             }
-            .frame(minHeight: 110)
+            .frame(minHeight: 0)
             .transaction { transaction in
                 transaction.animation = nil
                 transaction.disablesAnimations = true
@@ -349,33 +356,12 @@ struct DiscoveryView: View {
 
             discoveryActionButton
 
-            DisclosureGroup("Local discovery settings", isExpanded: $showProviderSettings) {
-                VStack(alignment: .leading, spacing: 10) {
-            Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
-                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
-            #if DEBUG || CROSSPATH_BETA
-            Toggle("Wi-Fi discovery (Beta)", isOn: $viewModel.wifiDiscoveryEnabled)
-                .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
-            if viewModel.wifiDiscoveryEnabled {
-                Text("Shares your permitted profile with participating devices on this network. Unknown identities are not independently verified.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Button { showFilters = true } label: {
+                Label("Discovery settings", systemImage: "slider.horizontal.3")
+                    .font(.subheadline)
             }
-            #endif
-
-            Label(
-                viewModel.bluetoothStatus,
-                systemImage: "antenna.radiowaves.left.and.right"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(
-                maxWidth: .infinity,
-                alignment: .leading
-            )
-
-                }
-                .padding(.top, 8)
-            }
+            .buttonStyle(.plain)
+            .foregroundStyle(CrossPathTheme.accent)
 
             Text(
                 viewModel.isDiscovering
@@ -514,7 +500,11 @@ struct DiscoveryView: View {
     private var discoveryContent: some View {
         switch displayMode {
         case .radar:
+            #if DEBUG || CROSSPATH_BETA
+            EmptyView() // Unified panel owns the combined radar.
+            #else
             radarSection
+            #endif
 
         case .list:
             #if DEBUG || CROSSPATH_BETA

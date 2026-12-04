@@ -90,7 +90,7 @@ struct ProfileView: View {
                     NavigationLink {
                         CloudConnectionsView()
                     } label: {
-                        Label("Cloud Connections (Preview)", systemImage: "person.2")
+                        Label("Connections & Messages", systemImage: "person.2")
                     }
                 }
                 #endif
