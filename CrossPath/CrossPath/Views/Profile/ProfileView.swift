@@ -53,13 +53,61 @@ struct ProfileView: View {
                 }
             }
             Section("Preferences") {
-                NavigationLink { PrivacySettingsView() } label: {
-                    Label("Privacy & Security", systemImage: "lock.shield")
+                
+                NavigationLink {
+                    CloudAccountView()
+                } label: {
+                    Label(
+                        "Cloud Account",
+                        systemImage: "person.crop.circle"
+                    )
                 }
-                NavigationLink { NotificationSettingsView(service: viewModel.smartNotifications) } label: {
-                    Label("Notification Settings", systemImage: "bell")
+                
+                #if DEBUG
+                NavigationLink {
+                    CloudProfileToolsView()
+                } label: {
+                    Label(
+                        "Cloud Tools",
+                        systemImage: "icloud"
+                    )
+                }
+                #endif
+                
+                /*
+                #if DEBUG
+                NavigationLink {
+                    GeographicDiscoveryView()
+                } label: {
+                    Label(
+                        "Geographic Discovery",
+                        systemImage: "location"
+                    )
+                }
+                #endif
+                */
+                
+                NavigationLink {
+                    PrivacySettingsView()
+                } label: {
+                    Label(
+                        "Privacy & Security",
+                        systemImage: "lock.shield"
+                    )
+                }
+                
+                NavigationLink {
+                    NotificationSettingsView(
+                        service: viewModel.smartNotifications
+                    )
+                } label: {
+                    Label(
+                        "Notification Settings",
+                        systemImage: "bell"
+                    )
                 }
             }
+
             safetySection
             privacySection
             LegalSupportSection()

@@ -59,6 +59,10 @@ struct DiscoveryView: View {
 
                 discoveryContent
 
+                #if DEBUG
+                UnifiedDiscoveryPanel()
+                #endif
+                
                 nearbyOpportunitiesSection
 
             }

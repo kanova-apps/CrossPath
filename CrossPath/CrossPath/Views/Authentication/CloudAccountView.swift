@@ -1,0 +1,44 @@
+import SwiftUI
+
+struct CloudAccountView: View {
+    @EnvironmentObject private var model: AuthenticationViewModel
+    @State private var email = ""
+    @State private var password = ""
+    @State private var registering = false
+
+    var body: some View {
+        Form {
+            Section { Text("A cloud account is optional for Bluetooth and local network discovery.") }
+            if !model.configured {
+                Text("Cloud configuration is missing.")
+            } else if model.restoring {
+                ProgressView("Restoring account…")
+            } else if model.recovery {
+                Section("Choose a new password") {
+                    SecureField("New password", text: $password).textContentType(.newPassword)
+                    Button("Update password") { let value = password; password = ""; Task { await model.updatePassword(value) } }
+                        .disabled(password.count < 12 || model.busy)
+                }
+            } else if model.signedIn {
+                Section("Signed in") {
+                    Text(model.email ?? "Cloud account")
+                    Button("Sign out", role: .destructive) { Task { await model.signOut() } }.disabled(model.busy)
+                }
+            } else {
+                Section(registering ? "Create account" : "Sign in") {
+                    TextField("Email", text: $email).textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Password", text: $password).textContentType(registering ? .newPassword : .password)
+                    Button(registering ? "Create account" : "Sign in") {
+                        let address = email, value = password, create = registering
+                        password = ""
+                        Task { if create { await model.signUp(address, value) } else { await model.signIn(address, value) } }
+                    }.disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.count < (registering ? 12 : 1) || model.busy)
+                    Button(registering ? "Already have an account?" : "Create an account") { registering.toggle(); password = "" }.disabled(model.busy)
+                    Button("Forgot password?") { let address = email; Task { await model.requestRecovery(address) } }.disabled(email.isEmpty || model.busy)
+                }
+            }
+            if model.busy { ProgressView() }
+            if !model.message.isEmpty { Text(model.message) }
+        }.navigationTitle("Cloud Account")
+    }
+}

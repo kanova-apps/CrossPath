@@ -18,6 +18,9 @@ struct CrossPathApp: App {
 
     @StateObject
     private var viewModel = DiscoveryViewModel()
+    
+    @StateObject
+    private var authentication = AuthenticationViewModel()
 
     private let notificationDelegate = CrossPathNotificationDelegate()
 
@@ -37,6 +40,10 @@ struct CrossPathApp: App {
                 }
             }
             .environmentObject(viewModel)
+            .environmentObject(authentication)
+            .task {
+                await authentication.observe()
+            }
             .onAppear {
                 UNUserNotificationCenter.current().delegate =
                     notificationDelegate
