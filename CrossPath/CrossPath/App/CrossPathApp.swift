@@ -41,6 +41,7 @@ struct CrossPathApp: App {
             }
             .environmentObject(viewModel)
             .environmentObject(authentication)
+            #if DEBUG
             .task {
                 await authentication.observe()
             }
@@ -55,6 +56,7 @@ struct CrossPathApp: App {
                     .environmentObject(authentication)
                     .interactiveDismissDisabled()
             }
+            #endif
             .onAppear {
                 UNUserNotificationCenter.current().delegate =
                     notificationDelegate

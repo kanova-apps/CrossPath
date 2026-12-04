@@ -599,9 +599,11 @@ final class DiscoveryViewModel: ObservableObject {
 
         var sources = Set<DiscoverySource>()
         if bluetoothDiscoveryEnabled && bluetoothState == .poweredOn { sources.insert(.bluetooth) }
-        if wifiDiscoveryEnabled { sources.insert(.localNetwork) }
+        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled && wifiDiscoveryEnabled { sources.insert(.localNetwork) }
         guard !sources.isEmpty else {
-            errorMessage = "Enable Wi-Fi discovery or turn on Bluetooth."
+            errorMessage = NetworkingBuildConfiguration.experimentalDiscoveryEnabled
+                ? "Enable Wi-Fi discovery or turn on Bluetooth."
+                : "Turn on Bluetooth to discover nearby people."
             return
         }
 

@@ -338,12 +338,14 @@ struct DiscoveryView: View {
 
             Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
                 .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
+            #if DEBUG
             Toggle("Wi-Fi discovery (experimental)", isOn: $viewModel.wifiDiscoveryEnabled)
                 .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
             if viewModel.wifiDiscoveryEnabled {
                 Text("Shares your permitted profile with participating devices on this network. Unknown identities are not independently verified.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            #endif
 
             Label(
                 viewModel.bluetoothStatus,
