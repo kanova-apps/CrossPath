@@ -19,7 +19,7 @@ struct CloudAccountView: View {
                 Section("Choose a new password") {
                     SecureField("New password", text: $password).textContentType(.newPassword)
                     Button("Update password") { let value = password; password = ""; Task { await model.updatePassword(value) } }
-                        .disabled(password.count < 12 || model.busy)
+                        .disabled(password.count < 8 || model.busy)
                     Button("Cancel recovery", role: .cancel) { Task { await model.signOut() } }.disabled(model.busy)
                 }
             } else if model.signedIn {
@@ -44,12 +44,12 @@ struct CloudAccountView: View {
             } else {
                 Section(registering ? "Create account" : "Sign in") {
                     TextField("Email", text: $email).textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField(registering ? "Password (12+ characters)" : "Password", text: $password).textContentType(registering ? .newPassword : .password)
+                    SecureField(registering ? "Password (8+ characters)" : "Password", text: $password).textContentType(registering ? .newPassword : .password)
                     Button(registering ? "Create account" : "Sign in") {
                         let address = email, value = password, create = registering
                         password = ""
                         Task { if create { await model.signUp(address, value) } else { await model.signIn(address, value) } }
-                    }.disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.count < (registering ? 12 : 1) || model.busy)
+                    }.disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.count < (registering ? 8 : 1) || model.busy)
                     Button(registering ? "Already have an account?" : "Create an account") { registering.toggle(); password = "" }.disabled(model.busy)
                     Button("Forgot password?") { let address = email; Task { await model.requestRecovery(address) } }.disabled(email.isEmpty || model.busy)
                 }

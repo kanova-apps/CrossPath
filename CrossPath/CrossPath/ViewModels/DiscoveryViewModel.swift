@@ -350,7 +350,7 @@ final class DiscoveryViewModel: ObservableObject {
 
     func prepareBluetoothForMainScreen() {
         guard !personalDataResetInProgress, LegalAcceptanceStore().isAccepted else { return }
-        guard !NetworkingBuildConfiguration.experimentalDiscoveryEnabled else { return }
+        guard !NetworkingBuildConfiguration.cloudNetworkingEnabled else { return }
         (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
     }
 
@@ -602,15 +602,15 @@ final class DiscoveryViewModel: ObservableObject {
 
         var sources = Set<DiscoverySource>()
         if bluetoothDiscoveryEnabled {
-            if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+            if NetworkingBuildConfiguration.cloudNetworkingEnabled {
                 (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
                 sources.insert(.bluetooth)
             } else if bluetoothState == .poweredOn { sources.insert(.bluetooth) }
         }
-        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled && wifiDiscoveryEnabled { sources.insert(.localNetwork) }
-        let gps = NetworkingBuildConfiguration.experimentalDiscoveryEnabled && gpsDiscoveryEnabled
+        if NetworkingBuildConfiguration.cloudNetworkingEnabled && wifiDiscoveryEnabled { sources.insert(.localNetwork) }
+        let gps = NetworkingBuildConfiguration.cloudNetworkingEnabled && gpsDiscoveryEnabled
         guard !sources.isEmpty || gps else {
-            errorMessage = NetworkingBuildConfiguration.experimentalDiscoveryEnabled
+            errorMessage = NetworkingBuildConfiguration.cloudNetworkingEnabled
                 ? "Enable Bluetooth, Wi-Fi or location discovery."
                 : "Turn on Bluetooth to discover nearby people."
             return
@@ -840,7 +840,7 @@ final class DiscoveryViewModel: ObservableObject {
                     return
                 }
 
-                if !(NetworkingBuildConfiguration.experimentalDiscoveryEnabled && self.gpsDiscoveryEnabled && self.isDiscovering) {
+                if !(NetworkingBuildConfiguration.cloudNetworkingEnabled && self.gpsDiscoveryEnabled && self.isDiscovering) {
                     self.stopDiscovery()
                 }
                 self.errorMessage = message
@@ -893,7 +893,7 @@ final class DiscoveryViewModel: ObservableObject {
     ) {
 
         guard isApplicationActive, !discoveryPaused, isActive == discoveryCoordinator.isDiscovering else { return }
-        if !isActive && NetworkingBuildConfiguration.experimentalDiscoveryEnabled && gpsDiscoveryEnabled && isDiscovering { return }
+        if !isActive && NetworkingBuildConfiguration.cloudNetworkingEnabled && gpsDiscoveryEnabled && isDiscovering { return }
         let wasDiscovering = isDiscovering
 
         isDiscovering = isActive
@@ -1712,7 +1712,7 @@ final class DiscoveryViewModel: ObservableObject {
         connectionService?.stop()
 
         // Beta pauses providers without extending the original session.
-        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled, discoverySession?.isExpired == false {
+        if NetworkingBuildConfiguration.cloudNetworkingEnabled, discoverySession?.isExpired == false {
             discoveryPaused = true
             isDiscovering = false
             isStartingDiscovery = false

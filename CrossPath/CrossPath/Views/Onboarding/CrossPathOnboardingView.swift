@@ -47,6 +47,9 @@ struct CrossPathOnboardingView: View {
         if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
             items.insert(Page(symbol: "location.circle", title: "Explore Beta networking", detail: "Optional Wi-Fi discovery uses your local network. Cloud accounts require email registration. Location discovery sends rounded coordinates to the development server only when enabled. Cloud profiles and messages are stored online. Supported devices can use Nearby Interaction and NFC reading. Use test data only."), at: 2)
         }
+        else if NetworkingBuildConfiguration.cloudNetworkingEnabled {
+            items.insert(Page(symbol: "location.circle", title: "Discover your way", detail: "Use optional Wi-Fi or location discovery to meet nearby people. Online networking requires an email account. When enabled, location discovery sends rounded coordinates to the server. Cloud profiles and messages may be stored online. You control whether to enable these features."), at: 2)
+        }
         return items
     }
 

@@ -46,8 +46,8 @@ struct DiscoveryFilterView: View {
             if viewModel.bluetoothDiscoveryEnabled {
                 Text(viewModel.bluetoothStatus).font(.caption).foregroundStyle(.secondary)
             }
-            #if DEBUG || CROSSPATH_BETA
-            Toggle("Wi-Fi discovery (Beta)", isOn: $viewModel.wifiDiscoveryEnabled)
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
+            Toggle("Wi-Fi discovery", isOn: $viewModel.wifiDiscoveryEnabled)
                 .disabled(sessionBusy)
             Toggle("Location discovery (opt-in)", isOn: $gpsEnabled)
                 .disabled(sessionBusy || gpsBusy || !authentication.configured || !authentication.signedIn || authentication.recovery)
@@ -69,7 +69,7 @@ struct DiscoveryFilterView: View {
     var body: some View {
         Form {
             providerSection
-            #if DEBUG || CROSSPATH_BETA
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             Section("Nearby results · changes immediately") {
                 Picker("Source", selection: $resultSource) {
                     ForEach(["All", "Bluetooth", "Wi-Fi", "GPS"], id: \.self) { Text($0).tag($0) }

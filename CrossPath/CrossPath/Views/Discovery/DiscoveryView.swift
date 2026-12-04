@@ -51,7 +51,7 @@ struct DiscoveryView: View {
 
                 displayModeSection
 
-                #if DEBUG || CROSSPATH_BETA
+                #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
                 UnifiedDiscoveryPanel(showResults: displayMode == .list, showRadar: displayMode == .radar, enabled: $viewModel.gpsDiscoveryEnabled, radius: $gpsRadius, query: $resultQuery, source: $resultSource, minimum: $minimumOverlap, busy: $gpsBusy)
                     .padding(14)
                     .background(CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 18))
@@ -499,14 +499,14 @@ struct DiscoveryView: View {
     private var discoveryContent: some View {
         switch displayMode {
         case .radar:
-            #if DEBUG || CROSSPATH_BETA
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             EmptyView() // Unified panel owns the combined radar.
             #else
             radarSection
             #endif
 
         case .list:
-            #if DEBUG || CROSSPATH_BETA
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             EmptyView() // Unified panel owns the combined list.
             #else
             nearbyUsersSection
@@ -518,7 +518,7 @@ struct DiscoveryView: View {
 
     private var radarSection: some View {
         VStack(spacing: 12) {
-            #if DEBUG || CROSSPATH_BETA
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             Text("Bluetooth radar · use List for all sources")
                 .font(.caption).foregroundStyle(.secondary)
             #endif

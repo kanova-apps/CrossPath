@@ -6,7 +6,7 @@ struct LegalAcceptanceStore {
         NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? "crosspath.legal.acceptedVersion.experimental" : "crosspath.legal.acceptedVersion"
     }
     static var currentVersion: Int {
-        NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? 3 : 2
+        NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? 3 : (NetworkingBuildConfiguration.cloudNetworkingEnabled ? 4 : 2)
     }
     private let defaults: UserDefaults
 

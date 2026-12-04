@@ -21,6 +21,14 @@ final class NetworkingBuildConfigurationTests: XCTestCase {
         #endif
     }
 
+    func testCloudNetworkingBuildPolicy() {
+        #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
+        XCTAssertTrue(NetworkingBuildConfiguration.cloudNetworkingEnabled)
+        #else
+        XCTAssertFalse(NetworkingBuildConfiguration.cloudNetworkingEnabled)
+        #endif
+    }
+
     @MainActor
     func testSecureDiscoveryEnabled() {
         XCTAssertTrue(

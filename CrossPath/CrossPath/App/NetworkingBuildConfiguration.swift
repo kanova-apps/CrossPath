@@ -18,6 +18,15 @@ enum NetworkingBuildConfiguration {
         environment != .production
     }
 
+    // Production activation is deliberately opt-in until privacy and session isolation are complete.
+    nonisolated static var cloudNetworkingEnabled: Bool {
+        #if CROSSPATH_PRODUCTION_NETWORKING
+        return true
+        #else
+        return experimentalDiscoveryEnabled
+        #endif
+    }
+
     nonisolated static var secureDiscoveryEnabled: Bool { true }
     nonisolated static var encryptedConnectionsEnabled: Bool { true }
 }

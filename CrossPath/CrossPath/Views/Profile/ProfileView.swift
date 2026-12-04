@@ -51,7 +51,7 @@ struct ProfileView: View {
                 NavigationLink { networkingScreen } label: {
                     Label("Networking", systemImage: "person.2")
                 }
-                #if DEBUG || CROSSPATH_BETA
+                #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
                 NavigationLink { accountScreen } label: {
                     Label("Account", systemImage: "person.crop.circle.badge.checkmark")
                 }
@@ -85,7 +85,7 @@ struct ProfileView: View {
             networkingPreferencesSection
             bluetoothSharingSection
             saveSection
-            #if DEBUG || CROSSPATH_BETA
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             if authentication.signedIn && !authentication.profileSyncMessage.isEmpty {
                 Section("Cloud profile") { Text(authentication.profileSyncMessage).font(.caption) }
             }
@@ -127,7 +127,7 @@ struct ProfileView: View {
         .navigationTitle("Networking")
     }
 
-    #if DEBUG || CROSSPATH_BETA
+    #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
     private var accountScreen: some View {
         Form {
             NavigationLink { CloudAccountView() } label: {
@@ -135,7 +135,7 @@ struct ProfileView: View {
             }
             if authentication.configured && authentication.signedIn && !authentication.recovery {
                 NavigationLink { CloudProfileToolsView() } label: {
-                    Label("Cloud Profile Tools (Preview)", systemImage: "icloud")
+                    Label("Cloud Profile Tools", systemImage: "icloud")
                 }
                 NavigationLink { CloudConnectionsView() } label: {
                     Label("Connections & Messages", systemImage: "person.2")
@@ -335,7 +335,7 @@ struct ProfileView: View {
                 systemImage: "shield.checkered"
             )
 
-            #if DEBUG || CROSSPATH_BETA
+            #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             Label("Optional location discovery shares rounded coordinates during discovery", systemImage: "location")
             #else
             Label("No GPS location is collected for discovery", systemImage: "location.slash")
@@ -420,7 +420,7 @@ struct ProfileView: View {
         dismissKeyboard()
 
         showSaved = viewModel.saveProfile()
-        #if DEBUG || CROSSPATH_BETA
+        #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
         if showSaved && authentication.profileSyncEnabled {
             let savedProfile = viewModel.profile
             Task { await authentication.syncProfile(savedProfile) }

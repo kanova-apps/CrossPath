@@ -1,6 +1,6 @@
 enum CrossPathLegalText {
     static var privacy: String {
-        basePrivacy + (NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? betaPrivacy : "")
+        basePrivacy + (NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? betaPrivacy : (NetworkingBuildConfiguration.cloudNetworkingEnabled ? productionPrivacy : ""))
     }
     private static let basePrivacy = """
     CrossPath Privacy Policy
@@ -33,6 +33,16 @@ enum CrossPathLegalText {
     Optional geographic discovery sends coordinates rounded to two decimal places to the server, associated with your account. Nearby results expose profile information rather than coordinates. Presence is designed to expire after 90 seconds; expiry does not necessarily delete logs or backups. Turn off location sharing to stop publishing. Wi-Fi discovery uses the local network to exchange information with participating peers. Nearby Interaction measures proximity to consenting supported peers; NFC reads networking cards.
 
     Use test information only. Cloud account deletion is available through Cloud Tools; local deletion does not necessarily remove cloud records or copies held by others. Contact support for retention and deletion questions.
+    """
+    private static let productionPrivacy = """
+
+
+    Optional online networking
+    Cloud accounts use email authentication through Supabase. If you enable profile synchronization, your name, profession, biography and interests are uploaded. Account and device identifiers, presence, connections, cloud messages and reports may be stored online. Cloud messages are not end-to-end encrypted. Reported messages and reasons may be retained for moderation.
+
+    Optional geographic discovery sends coordinates rounded to two decimal places to the server, associated with your account. Nearby results expose profile information rather than coordinates. Presence is designed to expire after 90 seconds; logs and backups may persist. Turn off location discovery to stop publishing. Wi-Fi discovery exchanges information with participating peers on the local network.
+
+    Delete your cloud account through Cloud Account. Local deletion does not remove cloud records or copies held by others. Contact support for retention and deletion questions.
     """
     static let terms = """
     CrossPath Terms of Use

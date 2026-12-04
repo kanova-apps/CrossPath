@@ -119,7 +119,7 @@ struct AppContentView: View {
         }
         .environmentObject(cloudActivity)
         .task(id: CloudActivityTaskKey(active: scenePhase == .active, signedIn: authentication.signedIn, email: authentication.email, recovery: authentication.recovery)) {
-            guard NetworkingBuildConfiguration.experimentalDiscoveryEnabled, authentication.signedIn, !authentication.recovery else { cloudActivity.reset(); return }
+            guard NetworkingBuildConfiguration.cloudNetworkingEnabled, authentication.signedIn, !authentication.recovery else { cloudActivity.reset(); return }
             guard scenePhase == .active else { return }
             await cloudActivity.observe(notifications: viewModel.smartNotifications)
         }

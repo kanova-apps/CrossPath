@@ -14,6 +14,10 @@ struct LegalAcceptanceView: View {
 
                 if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
                     betaSection
+                } else if NetworkingBuildConfiguration.cloudNetworkingEnabled {
+                    Section {
+                        informationRow(title: "Optional online networking", message: "Cloud accounts, profile synchronization and location discovery are optional. Cloud messages and enabled profile and location information may be stored online.", systemImage: "location.circle")
+                    }
                 }
 
                 policiesSection

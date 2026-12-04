@@ -19,7 +19,7 @@ struct ConnectionsView: View {
     var body: some View {
         let snapshot = viewModel.connectionSnapshot
         List {
-            if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+            if NetworkingBuildConfiguration.cloudNetworkingEnabled {
                 Section("Online") {
                     NavigationLink { CloudConnectionsView() } label: {
                         HStack {

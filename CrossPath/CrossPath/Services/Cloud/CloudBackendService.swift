@@ -19,7 +19,7 @@ final class CloudBackendService {
     let deviceID: UUID
     init(client: SupabaseClient) {
         self.client = client
-        let key = "crosspath.cloud.installation"
+        let key = "crosspath.cloud.installation.\(NetworkingBuildConfiguration.environment == .production ? "production" : "development")"
         let id = UserDefaults.standard.string(forKey: key).flatMap(UUID.init(uuidString:)) ?? UUID()
         UserDefaults.standard.set(id.uuidString, forKey: key)
         deviceID = id

@@ -479,7 +479,7 @@ extension DiscoveryViewModelTests {
 
             context.bluetoothService.startCallCount,
 
-            NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? 1 : 0
+            NetworkingBuildConfiguration.cloudNetworkingEnabled ? 1 : 0
 
         )
 
@@ -1803,7 +1803,7 @@ extension DiscoveryViewModelTests {
         XCTAssertTrue(context.viewModel.nearbyUsers.isEmpty)
         XCTAssertFalse(context.matchingCoordinator.isMatching)
 
-        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+        if NetworkingBuildConfiguration.cloudNetworkingEnabled {
             XCTAssertTrue(context.viewModel.discoveryPaused)
             XCTAssertEqual(context.viewModel.discoverySession?.id, originalSession)
             context.viewModel.handleApplicationDidBecomeActive()
@@ -2039,7 +2039,7 @@ extension DiscoveryViewModelTests {
 extension DiscoveryViewModelTests {
     @MainActor
     func testGPSOnlyPauseResumeAndExplicitStop() async throws {
-        guard NetworkingBuildConfiguration.experimentalDiscoveryEnabled else { throw XCTSkip("Experimental discovery only") }
+        guard NetworkingBuildConfiguration.cloudNetworkingEnabled else { throw XCTSkip("Cloud networking only") }
         let previous = UserDefaults.standard.object(forKey: LegalAcceptanceStore.key)
         LegalAcceptanceStore().acceptCurrentVersion()
         let context = DiscoveryViewModelTestContext()
