@@ -87,6 +87,17 @@ struct ProfileView: View {
                 #endif
                 */
                 
+                #if DEBUG
+                NavigationLink {
+                    CloudConnectionsView()
+                } label: {
+                    Label(
+                        "Cloud Connections",
+                        systemImage: "person.2"
+                    )
+                }
+                #endif
+                
                 NavigationLink {
                     PrivacySettingsView()
                 } label: {
