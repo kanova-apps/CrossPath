@@ -1,19 +1,23 @@
 enum NetworkingBuildConfiguration {
+    enum Environment: String, Sendable {
+        case debug, beta, production
+    }
 
-    // Wi-Fi remains a preview until device and reporting coverage is validated.
-    nonisolated static var experimentalDiscoveryEnabled: Bool {
-        #if DEBUG
-        true
+    nonisolated static var environment: Environment {
+        #if CROSSPATH_BETA
+        return .beta
+        #elseif DEBUG
+        return .debug
         #else
-        false
+        return .production
         #endif
     }
 
-    nonisolated static var secureDiscoveryEnabled: Bool {
-        true
+    // Experimental networking is available in Debug and Beta only.
+    nonisolated static var experimentalDiscoveryEnabled: Bool {
+        environment != .production
     }
 
-    nonisolated static var encryptedConnectionsEnabled: Bool {
-        true
-    }
+    nonisolated static var secureDiscoveryEnabled: Bool { true }
+    nonisolated static var encryptedConnectionsEnabled: Bool { true }
 }

@@ -59,20 +59,6 @@ struct DiscoveryView: View {
 
                 discoveryContent
 
-                #if DEBUG
-                NavigationLink {
-                    ScrollView {
-                        UnifiedDiscoveryPanel()
-                            .padding(16)
-                    }
-                    .navigationTitle("Discovery Preview")
-                } label: {
-                    Label("Unified Discovery Preview", systemImage: "location.magnifyingglass")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                #endif
-                
                 nearbyOpportunitiesSection
 
             }
@@ -338,13 +324,15 @@ struct DiscoveryView: View {
 
             Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
                 .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
-            #if DEBUG
+            #if DEBUG || CROSSPATH_BETA
             Toggle("Wi-Fi discovery (experimental)", isOn: $viewModel.wifiDiscoveryEnabled)
                 .disabled(viewModel.isDiscovering || viewModel.isStartingDiscovery)
             if viewModel.wifiDiscoveryEnabled {
                 Text("Shares your permitted profile with participating devices on this network. Unknown identities are not independently verified.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Divider()
+            UnifiedDiscoveryPanel()
             #endif
 
             Label(
@@ -381,7 +369,7 @@ struct DiscoveryView: View {
 
             Text(
                 viewModel.isDiscovering
-                    ? "Your profile is visible to nearby users."
+                    ? "Your profile is visible to participating nearby devices."
                     : viewModel.isStartingDiscovery
                         ? "Preparing discovery..."
                         : "Your profile is currently hidden."

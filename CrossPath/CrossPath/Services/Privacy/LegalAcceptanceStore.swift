@@ -2,8 +2,12 @@ import Foundation
 
 @MainActor
 struct LegalAcceptanceStore {
-    static let key = "crosspath.legal.acceptedVersion"
-    static let currentVersion = 2
+    static var key: String {
+        NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? "crosspath.legal.acceptedVersion.experimental" : "crosspath.legal.acceptedVersion"
+    }
+    static var currentVersion: Int {
+        NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? 3 : 2
+    }
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {

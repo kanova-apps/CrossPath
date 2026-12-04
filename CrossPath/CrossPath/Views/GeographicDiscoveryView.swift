@@ -9,6 +9,19 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
     @Published var location: CLLocation?
     @Published var message = ""
     private var active = false
+    @Published private(set) var authorizationUnavailable = false
+    var authorized: Bool {
+        manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse
+    }
+    static func validFix(_ fix: CLLocation, now: Date = Date()) -> Bool {
+        CLLocationCoordinate2DIsValid(fix.coordinate) && fix.horizontalAccuracy.isFinite &&
+        fix.horizontalAccuracy >= 0 && now.timeIntervalSince(fix.timestamp) >= -5 &&
+        now.timeIntervalSince(fix.timestamp) < 60
+    }
+    var usableFix: CLLocation? {
+        guard active, authorized, let location, Self.validFix(location) else { return nil }
+        return location
+    }
     override init() {
         super.init()
         manager.delegate = self
@@ -18,15 +31,18 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         active = true
         message = ""
         location = nil
-        manager.requestWhenInUseAuthorization()
+        authorizationUnavailable = false
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         updateAuthorization()
     }
     func stop() { active = false; manager.stopUpdatingLocation(); location = nil }
     private func updateAuthorization() {
         guard active else { return }
         switch manager.authorizationStatus {
-        case .authorizedAlways, .authorizedWhenInUse: manager.startUpdatingLocation()
-        case .denied, .restricted: message = "Location permission unavailable."
+        case .authorizedAlways, .authorizedWhenInUse: authorizationUnavailable = false; manager.startUpdatingLocation()
+        case .denied, .restricted:
+            manager.stopUpdatingLocation(); location = nil; authorizationUnavailable = true
+            message = "Location permission unavailable. Enable it in Settings to try again."
         default: break
         }
     }
@@ -34,16 +50,15 @@ final class GeographicLocation: NSObject, ObservableObject, CLLocationManagerDel
         Task { @MainActor [weak self] in self?.updateAuthorization() }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let last = locations.last, last.horizontalAccuracy >= 0,
-              abs(last.timestamp.timeIntervalSinceNow) < 60 else { return }
+        guard let last = locations.last else { return }
         Task { @MainActor [weak self] in
-            guard let self, self.active else { return }
+            guard let self, self.active, self.authorized, Self.validFix(last) else { return }
             self.location = last
         }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         let message = error.localizedDescription
-        Task { @MainActor [weak self] in self?.message = message }
+        Task { @MainActor [weak self] in guard let self, self.active else { return }; self.location = nil; self.message = message }
     }
 }
 
@@ -87,7 +102,8 @@ struct GeographicDiscoveryView: View {
                 let account = try await client.auth.session.user.id
                 location.start()
                 while !Task.isCancelled && enabled {
-                    if let fix = location.location, fix.horizontalAccuracy >= 0, abs(fix.timestamp.timeIntervalSinceNow) < 60 {
+                    if location.authorizationUnavailable { enabled = false; break }
+                    if let fix = location.usableFix {
                         guard try await client.auth.session.user.id == account else { enabled = false; break }
                         try Task.checkCancellation()
                         try await client.rpc("crosspath_geo_publish", params: Coordinates(p_lat: (fix.coordinate.latitude*100).rounded()/100, p_lon: (fix.coordinate.longitude*100).rounded()/100)).execute()

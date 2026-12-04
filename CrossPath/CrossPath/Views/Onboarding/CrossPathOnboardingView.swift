@@ -16,7 +16,8 @@ struct CrossPathOnboardingView: View {
         let detail: String
     }
 
-    private let pages = [
+    private var pages: [Page] {
+        var items = [
         Page(
             symbol: "dot.radiowaves.left.and.right",
             title: "Discover people. Create opportunities.",
@@ -42,7 +43,12 @@ struct CrossPathOnboardingView: View {
             title: "Tell people about yourself",
             detail: "Add your name, interests and networking goals. Review your sharing preferences before starting discovery. Bluetooth access supports nearby networking; camera access is used for QR scanning."
         )
-    ]
+        ]
+        if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
+            items.insert(Page(symbol: "location.circle", title: "Explore Beta networking", detail: "Optional Wi-Fi discovery uses your local network. Cloud accounts require email registration. Location discovery sends rounded coordinates to the development server only when enabled. Cloud profiles and messages are stored online. Supported devices can use Nearby Interaction and NFC reading. Use test data only."), at: 2)
+        }
+        return items
+    }
 
     private var isLastPage: Bool {
         page == pages.count - 1

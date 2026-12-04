@@ -1,5 +1,8 @@
 enum CrossPathLegalText {
-    static let privacy = """
+    static var privacy: String {
+        basePrivacy + (NetworkingBuildConfiguration.experimentalDiscoveryEnabled ? betaPrivacy : "")
+    }
+    private static let basePrivacy = """
     CrossPath Privacy Policy
 
     CrossPath is designed for nearby networking with local-first discovery and optional online safety reporting. Profile details, preferences, encounters, favourites, connections, messages and identity information may be stored on your device.
@@ -20,6 +23,16 @@ enum CrossPathLegalText {
 
     Contact
     kanova.support@gmail.com
+    """
+    private static let betaPrivacy = """
+
+
+    Development and Beta networking
+    Optional cloud accounts use email authentication through the development Supabase project. Uploaded profile details, account and device identifiers, presence, connections, cloud messages and reports may be stored on that service. Cloud messages are not represented as end-to-end encrypted. Reported messages and reasons may be retained for moderation.
+
+    Optional geographic discovery sends coordinates rounded to two decimal places to the server, associated with your account. Nearby results expose profile information rather than coordinates. Presence is designed to expire after 90 seconds; expiry does not necessarily delete logs or backups. Turn off location sharing to stop publishing. Wi-Fi discovery uses the local network to exchange information with participating peers. Nearby Interaction measures proximity to consenting supported peers; NFC reads networking cards.
+
+    Use test information only. Cloud account deletion is available through Cloud Tools; local deletion does not necessarily remove cloud records or copies held by others. Contact support for retention and deletion questions.
     """
     static let terms = """
     CrossPath Terms of Use

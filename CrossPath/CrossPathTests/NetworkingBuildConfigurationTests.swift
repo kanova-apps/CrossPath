@@ -3,6 +3,24 @@ import XCTest
 
 final class NetworkingBuildConfigurationTests: XCTestCase {
 
+    func testBuildEnvironment() {
+        #if CROSSPATH_BETA
+        XCTAssertEqual(NetworkingBuildConfiguration.environment, .beta)
+        #elseif DEBUG
+        XCTAssertEqual(NetworkingBuildConfiguration.environment, .debug)
+        #else
+        XCTAssertEqual(NetworkingBuildConfiguration.environment, .production)
+        #endif
+    }
+
+    func testExperimentalDiscoveryBuildPolicy() {
+        #if DEBUG || CROSSPATH_BETA
+        XCTAssertTrue(NetworkingBuildConfiguration.experimentalDiscoveryEnabled)
+        #else
+        XCTAssertFalse(NetworkingBuildConfiguration.experimentalDiscoveryEnabled)
+        #endif
+    }
+
     @MainActor
     func testSecureDiscoveryEnabled() {
         XCTAssertTrue(

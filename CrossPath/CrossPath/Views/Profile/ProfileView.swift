@@ -53,7 +53,7 @@ struct ProfileView: View {
                 NavigationLink { NetworkingInsightsView(store: viewModel.networkingActivity) } label: {
                     Label("Networking Insights", systemImage: "chart.bar")
                 }
-                #if DEBUG
+                #if DEBUG || CROSSPATH_BETA
                 NavigationLink {
                     AdvancedProximityView()
                 } label: {
@@ -66,7 +66,7 @@ struct ProfileView: View {
             }
             Section("Preferences") {
                 
-                #if DEBUG
+                #if DEBUG || CROSSPATH_BETA
                 NavigationLink {
                     CloudAccountView()
                 } label: {

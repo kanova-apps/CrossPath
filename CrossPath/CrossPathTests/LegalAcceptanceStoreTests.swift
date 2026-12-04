@@ -14,9 +14,10 @@ final class LegalAcceptanceStoreTests: XCTestCase {
         XCTAssertFalse(store.isAccepted)
         store.acceptCurrentVersion()
         XCTAssertTrue(LegalAcceptanceStore(defaults: defaults).isAccepted)
-        defaults.set(LegalAcceptanceStore.currentVersion + 1, forKey: LegalAcceptanceStore.key)
+        let key = LegalAcceptanceStore.key
+        defaults.set(LegalAcceptanceStore.currentVersion + 1, forKey: key)
         XCTAssertFalse(store.isAccepted)
-        defaults.removeObject(forKey: LegalAcceptanceStore.key)
+        defaults.removeObject(forKey: key)
         XCTAssertFalse(store.isAccepted)
     }
 }

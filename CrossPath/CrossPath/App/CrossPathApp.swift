@@ -41,7 +41,7 @@ struct CrossPathApp: App {
             }
             .environmentObject(viewModel)
             .environmentObject(authentication)
-            #if DEBUG
+            #if DEBUG || CROSSPATH_BETA
             .task {
                 await authentication.observe()
             }

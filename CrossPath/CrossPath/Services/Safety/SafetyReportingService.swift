@@ -4,8 +4,24 @@ import CryptoKit
 
 @MainActor final class SafetyReportingService {
     static let shared = SafetyReportingService()
-    private let base = URL(string: "https://gcldsnovshsfrbrdgmhp.supabase.co")!
-    private let storage = "ca.kanova.CrossPath.safety.v1"
+    private var base: URL {
+        URL(string: NetworkingBuildConfiguration.environment == .production
+            ? "https://gcldsnovshsfrbrdgmhp.supabase.co"
+            : "https://pcslyqmvlfeolwixmcyb.supabase.co")!
+    }
+    private var storage: String {
+        // Preserve existing production sessions and pending deletion markers.
+        NetworkingBuildConfiguration.environment == .production
+            ? "ca.kanova.CrossPath.safety.v1"
+            : "ca.kanova.CrossPath.safety.dev.v1"
+    }
+    private func reportingKey() throws -> String {
+        let name = NetworkingBuildConfiguration.environment == .production
+            ? "CrossPathSafetyPublishableKey" : "CrossPathSupabaseKey"
+        guard let key = Bundle.main.object(forInfoDictionaryKey: name) as? String,
+              key.hasPrefix("sb_publishable_"), !key.contains("REPLACE") else { throw Failure.configuration }
+        return key
+    }
     private var busy = false
     private let transport = URLSession(configuration: .ephemeral)
 
@@ -105,8 +121,7 @@ import CryptoKit
             try clearReportingStorage()
             return
         }
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "CrossPathSafetyPublishableKey") as? String,
-              key.hasPrefix("sb_publishable_"), !key.contains("REPLACE") else { throw Failure.configuration }
+        let key = try reportingKey()
         try save(true, account: "deletion-pending")
         var auth = old
         if (old.expires_at ?? 0) <= Date().timeIntervalSince1970 + 60 {
@@ -137,8 +152,7 @@ import CryptoKit
         guard !busy else { throw Failure.busy }
         busy = true
         defer { busy = false }
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "CrossPathSafetyPublishableKey") as? String,
-              key.hasPrefix("sb_publishable_"), !key.contains("REPLACE") else { throw Failure.configuration }
+        let key = try reportingKey()
         guard try read(Bool.self, account: "deletion-pending") != true else { throw Failure.deletionUnconfirmed }
         let account = "pending-" + profileID.uuidString
         let canonical = Pending(client_report_id: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, reported_profile_id: profileID.uuidString, reason: reason.rawValue, description: String(details.prefix(500)), source: source)
