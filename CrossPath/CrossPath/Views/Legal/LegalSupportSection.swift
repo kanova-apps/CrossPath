@@ -36,7 +36,7 @@ struct LegalTextView: View {
     }
 }
 
-private struct CrossPathSupportView: View {
+struct CrossPathSupportView: View {
 
     var privacyRequest = false
 

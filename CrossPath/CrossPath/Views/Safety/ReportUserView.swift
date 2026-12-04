@@ -47,7 +47,8 @@ struct ReportUserView: View {
                 Text(AppConfiguration.supportEmail)
                 Text(draft).font(.footnote).textSelection(.enabled)
                 Toggle("I agree to share this report with Kanova Support", isOn: $consent)
-                Text("Online reporting sends the profile ID, reason, details and discovery source to Kanova Support. Email is a manual fallback and does not confirm delivery.").font(.caption)
+                    .disabled(submitting || receipt != nil)
+                Text("Online reporting uses a pseudonymous Supabase account and sends the profile ID, report reference, reason, details and discovery source to Kanova Support. Email is a manual fallback and does not confirm delivery.").font(.caption)
             }
             Section {
                 Button {

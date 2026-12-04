@@ -2,7 +2,7 @@ enum CrossPathLegalText {
     static let privacy = """
     CrossPath Privacy Policy
 
-    CrossPath is designed for nearby networking without a central account server. Profile details, preferences, encounters, favourites, connections, messages and identity information may be stored on your device.
+    CrossPath is designed for nearby networking with local-first discovery and optional online safety reporting. Profile details, preferences, encounters, favourites, connections, messages and identity information may be stored on your device.
 
     Bluetooth and sharing
     When discovery is enabled, participating nearby devices can exchange profile information and device identity information. Review Privacy & Security to control profile sharing. Accepted connections may exchange messages and voluntarily share contact details. Recipients may retain or copy information you share. Encryption does not guarantee that another person's identity is genuine.
@@ -11,10 +11,12 @@ enum CrossPathLegalText {
     Camera access is used to scan networking QR cards. Optional local notifications alert you to networking activity. QR cards can be copied or forwarded by recipients.
 
     Support and reports
+    When you submit an online safety report, CrossPath creates or reuses a pseudonymous reporting account through Supabase. The service receives an account identifier, reported profile identifier, report reference, reason, description, discovery source and submission time. Authentication credentials and retry references are stored in the device Keychain. The service and its infrastructure may process network and request metadata. Reports are used to investigate abuse, prevent misuse and respond to safety concerns. Reports may be retained for safety or legal purposes; contact support to request access or deletion. Do not include unnecessary personal information.
+
     If you send an email to support, we receive your email address and the information you choose to include. We use it to respond, investigate safety concerns and manage requests. Email is handled by our email provider. Do not send unnecessary sensitive information.
 
     Your choices
-    Use Privacy & Security to manage sharing, block profiles, export or delete local data. Local deletion does not erase copies on other devices, backups or previously sent emails. Contact support for requests concerning information held by support.
+    Use Privacy & Security to manage sharing, block profiles, export or delete local data. Local deletion does not erase copies on other devices, backups, previously sent emails or online safety reports. Reporting credentials and retry references are retained separately to preserve report continuity and rate limits. Contact support to request deletion of reporting data and credentials. Contact support for requests concerning information held by support.
 
     Contact
     kanova.support@gmail.com
@@ -26,7 +28,7 @@ enum CrossPathLegalText {
 
     Nearby discovery depends on compatible devices, Bluetooth availability and range. CrossPath does not guarantee identity, compatibility, opportunities or delivery of messages. Exercise care when meeting others or sharing contact details.
 
-    You can report and block users. Blocking is local to your device; CrossPath does not currently provide centralized account suspension or remote deletion of content.
+    Objectionable content and abusive behavior are not permitted. CrossPath uses a limited local content filter; it cannot detect every violation. You can report and block users. Blocking is local to your device; CrossPath does not currently provide centralized account suspension or remote deletion of content.
 
     Nothing in these terms limits rights that cannot lawfully be waived. Apple's applicable licensed application terms also apply.
 

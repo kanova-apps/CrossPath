@@ -518,6 +518,26 @@ struct ProfileView: View {
                 }
             }
 
+            NavigationLink {
+                Form {
+                    Section("Protect yourself") {
+                        NavigationLink("Blocked Users") { BlockedUsersView() }
+                        Text("Report a profile from its safety menu or chat. Blocking works locally even without internet. Do not share passwords, verification codes or sensitive contact information.")
+                    }
+                    Section("Reporting") {
+                        Text("Online reporting is available for supported discovery sources. A receipt confirms submission, not a moderation decision. Email reporting is available as a fallback.")
+                        Text("For immediate danger, contact local emergency services.")
+                    }
+                    LegalSupportSection()
+                    Section("Your data") {
+                        NavigationLink("Personal data") { PersonalDataManagementView() }
+                    }
+                }
+                .navigationTitle("Safety Center")
+            } label: {
+                Label("Safety Center", systemImage: "shield.checkered")
+            }
+
         } header: {
 
             Text("Safety")

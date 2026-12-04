@@ -19,7 +19,14 @@ struct PersonalDataManagementView: View {
             }
             Section("Delete") {
                 Button("Delete all local data", role: .destructive) { confirm = true }
-                Text("Deletes saved profile, activity, connections, trusted peers and signing keys. Previously shared information and exported copies are not deleted. Close and reopen the app after reset.")
+                Text("Deletes saved profile, activity, connections, trusted peers and signing keys. Previously shared information, exported copies, online safety reports and reporting credentials are not deleted. Contact support for reporting-data deletion requests. Close and reopen the app after reset.")
+            }
+            Section("Online reporting data") {
+                NavigationLink("Request reporting-data deletion") {
+                    CrossPathSupportView(privacyRequest: true)
+                }
+                Text("Online reports and their authentication records are separate from local profile data. Support must handle requests concerning those records.")
+                    .font(.footnote)
             }
             if !message.isEmpty { Text(message) }
         }

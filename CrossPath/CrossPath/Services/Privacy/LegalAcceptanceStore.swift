@@ -3,7 +3,7 @@ import Foundation
 @MainActor
 struct LegalAcceptanceStore {
     static let key = "crosspath.legal.acceptedVersion"
-    static let currentVersion = 1
+    static let currentVersion = 2
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {

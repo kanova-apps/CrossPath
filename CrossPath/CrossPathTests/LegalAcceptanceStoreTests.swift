@@ -10,6 +10,8 @@ final class LegalAcceptanceStoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = LegalAcceptanceStore(defaults: defaults)
         XCTAssertFalse(store.isAccepted)
+        defaults.set(1, forKey: LegalAcceptanceStore.key)
+        XCTAssertFalse(store.isAccepted)
         store.acceptCurrentVersion()
         XCTAssertTrue(LegalAcceptanceStore(defaults: defaults).isAccepted)
         defaults.set(LegalAcceptanceStore.currentVersion + 1, forKey: LegalAcceptanceStore.key)
