@@ -10,6 +10,9 @@ import SwiftUI
 
 struct RadarView: View {
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let users: [NearbyUser]
     let isDiscovering: Bool
 
@@ -352,7 +355,7 @@ struct RadarView: View {
                 .foregroundStyle(.secondary)
         }
         .animation(
-            .easeInOut(duration: 0.2),
+            reduceMotion ? nil : .easeInOut(duration: 0.2),
             value: isDiscovering
         )
     }
@@ -378,7 +381,10 @@ struct RadarView: View {
 
     private var legendView: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 18) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 18))
+            layout {
                 legendItem(
                     title: "Very close",
                     color: glow
@@ -398,7 +404,7 @@ struct RadarView: View {
             Text("Approximate proximity, not actual direction.")
                 .multilineTextAlignment(.center)
         }
-        .font(.caption2)
+        .font(.caption)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
     }
@@ -412,6 +418,7 @@ struct RadarView: View {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
 
             Text(title)
         }

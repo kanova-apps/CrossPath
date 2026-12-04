@@ -24,6 +24,7 @@ struct DiscoverySessionView: View {
                 if !session.duration.isUnlimited {
 
                     ProgressView(value: session.progress)
+                        .accessibilityLabel("Discovery session progress")
                         .tint(sessionColor)
                         .animation(nil, value: session.progress)
 
@@ -46,12 +47,20 @@ struct DiscoverySessionView: View {
 
     private var sessionHeader: some View {
 
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { sessionTimer; Spacer(minLength: 8); durationBadge }
+            VStack(alignment: .leading, spacing: 8) { sessionTimer; durationBadge }
+        }
+    }
+
+    private var sessionTimer: some View {
         HStack(spacing: 12) {
 
             Image(systemName: "timer")
                 .font(.title2)
                 .foregroundStyle(sessionColor)
                 .frame(width: 36)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
 
@@ -68,11 +77,15 @@ struct DiscoverySessionView: View {
                     .monospacedDigit()
                     .foregroundStyle(sessionColor)
                     .contentTransition(.identity)
-                    .frame(height: 30, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer()
+        }
+        .accessibilityElement(children: .combine)
+    }
 
+    @ViewBuilder
+    private var durationBadge: some View {
             if session.duration.isUnlimited {
 
                 Text(session.formattedElapsedTime)
@@ -91,7 +104,6 @@ struct DiscoverySessionView: View {
                         in: Capsule()
                     )
             }
-        }
     }
 
     // MARK: - Expiration

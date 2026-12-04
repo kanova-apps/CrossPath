@@ -41,6 +41,7 @@ struct ReportUserView: View {
                         reportID = UUID()
                     }
                 Text("\(details.count)/500 characters").font(.caption)
+                    .accessibilityLabel("\(details.count) of 500 characters")
                 Text("Avoid including passwords or unnecessary personal information.").font(.caption)
             }
             Section("Review report") {
@@ -66,7 +67,9 @@ struct ReportUserView: View {
                         }
                     }
                 } label: {
-                    if submitting { ProgressView() } else { Text("Submit Report") }
+                    if submitting {
+                        ProgressView("Submitting report…")
+                    } else { Text("Submit Report") }
                 }.disabled(!consent || submitting || receipt != nil || source == nil)
                 if source == nil { Text("Online reporting is unavailable for this discovery source. Use the email fallback.").font(.caption) }
                 Button("Open Email Draft") {
@@ -74,13 +77,17 @@ struct ReportUserView: View {
                     openURL(url) { accepted in
                         status = accepted ? "Email app opened. Send the draft to complete your report." : "Unable to open an email app. Copy the report and send it manually."
                     }
-                }.disabled(!consent || submitting)
+                }.disabled(!consent || submitting || receipt != nil)
                 Button("Copy Report") {
                     guard consent else { return }
                     UIPasteboard.general.string = draft
                     status = "Report copied. Email it to \(AppConfiguration.supportEmail)."
-                }.disabled(!consent || submitting)
-                if !status.isEmpty { Text(status).font(.footnote) }
+                }.disabled(!consent || submitting || receipt != nil)
+                if !status.isEmpty {
+                    Text(status)
+                        .font(.footnote)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
             }
             Section("Protect yourself") {
                 Button(blocked || viewModel.isBlocked(profile.id) ? "User Blocked" : "Block User", role: .destructive) {

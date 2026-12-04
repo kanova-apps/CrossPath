@@ -194,6 +194,7 @@ struct BlockedUsersView: View {
             .font(.subheadline.weight(.medium))
             .buttonStyle(.bordered)
             .tint(.teal)
+            .accessibilityLabel("Unblock \(profile.name)")
         }
         .padding(.vertical, 5)
     }
