@@ -7,7 +7,7 @@ final class MatchCacheServiceTests: XCTestCase {
     func testRepeatedResult() throws {
         let cache = MatchCacheService()
         let a = UserProfile(interests: ["Swift"], intents: [])
-        var b = UserProfile(interests: ["Swift"], intents: [])
+        let b = UserProfile(interests: ["Swift"], intents: [])
         let first = cache.match(currentUser: a, nearbyUser: b)
         XCTAssertEqual(cache.match(currentUser: a, nearbyUser: b), first)
         XCTAssertEqual(cache.count, 1)
@@ -28,7 +28,7 @@ final class MatchCacheServiceTests: XCTestCase {
     func testLocalChange() throws {
         let cache = MatchCacheService()
         let a = UserProfile(interests: ["Swift"], intents: [])
-        var b = UserProfile(interests: ["Swift"], intents: [])
+        let b = UserProfile(interests: ["Swift"], intents: [])
         _ = cache.match(currentUser: a, nearbyUser: b)
         _ = cache.match(currentUser: a, nearbyUser: UserProfile())
         var changed = a
@@ -41,7 +41,7 @@ final class MatchCacheServiceTests: XCTestCase {
     func testRetention() throws {
         let cache = MatchCacheService()
         let a = UserProfile(interests: ["Swift"], intents: [])
-        var b = UserProfile(interests: ["Swift"], intents: [])
+        let b = UserProfile(interests: ["Swift"], intents: [])
         _ = cache.match(currentUser: a, nearbyUser: b)
         _ = cache.match(currentUser: a, nearbyUser: UserProfile())
         cache.retainProfiles([b.id])
@@ -54,7 +54,7 @@ final class MatchCacheServiceTests: XCTestCase {
     func testClear() throws {
         let cache = MatchCacheService()
         let a = UserProfile(interests: ["Swift"], intents: [])
-        var b = UserProfile(interests: ["Swift"], intents: [])
+        let b = UserProfile(interests: ["Swift"], intents: [])
         _ = cache.match(currentUser: a, nearbyUser: b)
         cache.clear()
         XCTAssertEqual(cache.count, 0)

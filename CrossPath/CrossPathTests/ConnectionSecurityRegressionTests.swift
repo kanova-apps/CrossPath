@@ -57,20 +57,64 @@ nonisolated final class ConnectionSecurityRegressionTests: XCTestCase {
         XCTAssertEqual(reopened.state.confirmedDecisions?[msg.requestID], .accept)
         XCTAssertEqual(ConnectionManagementSnapshot(state: reopened.state).decisionDelivery[msg.requestID], .acknowledged)
     }
-    @MainActor func testBlockingPurgesPendingWork() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        var peer = UserProfile(); peer.name = "Peer"
-        let store = try ConnectionPersistenceStore(localProfileID: UUID(), directory: dir)
-        var blocked = false
-        let service = ConnectionRequestService(persistence: store, transport: RegressionTransport(), isBlocked: { _ in blocked }, resolveProfile: { _ in peer })
-        service.start(); defer { service.stop() }
+    
+    @MainActor
+    func testBlockingPurgesPendingWork() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        var peer = UserProfile()
+        peer.name = "Peer"
+
+        let store = try ConnectionPersistenceStore(
+            localProfileID: UUID(),
+            directory: dir
+        )
+
+        let blockedState = BlockedState()
+
+        let service = ConnectionRequestService(
+            persistence: store,
+            transport: RegressionTransport(),
+            isBlocked: { _ in blockedState.isBlocked },
+            resolveProfile: { _ in peer }
+        )
+
+        service.start()
+
+        defer {
+            service.stop()
+        }
+
         let request = try service.sendRequest(to: peer)
-        blocked = true
+
+        blockedState.isBlocked = true
+
         try service.enforceBlockedPeers()
+
         XCTAssertTrue(store.state.pendingMessages.isEmpty)
-        XCTAssertEqual(store.state.requests.first?.status, .cancelled)
-        XCTAssertEqual(service.relationship(with: peer.id), .blocked)
-        XCTAssertThrowsError(try service.retryRequest(request.id))
+
+        XCTAssertEqual(
+            store.state.requests.first?.status,
+            .cancelled
+        )
+
+        XCTAssertEqual(
+            service.relationship(with: peer.id),
+            .blocked
+        )
+
+        XCTAssertThrowsError(
+            try service.retryRequest(request.id)
+        )
     }
+}
+
+@MainActor
+private final class BlockedState {
+    var isBlocked = false
 }

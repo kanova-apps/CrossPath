@@ -50,7 +50,7 @@ final class AuthenticationViewModel: ObservableObject {
         guard let service else { restoring = false; return }
         observing = true
         defer { observing = false }
-        for await (event, session) in await service.client.auth.authStateChanges {
+        for await (event, session) in service.client.auth.authStateChanges {
             if Task.isCancelled { return }
             if event == .passwordRecovery { recovery = true }
             if session == nil { recovery = false }

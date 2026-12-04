@@ -19,7 +19,7 @@ final class ProfileStoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = ProfileStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         XCTAssertTrue(store.save(profile))
         XCTAssertEqual(ProfileStore(defaults: defaults).load(), profile)
     }

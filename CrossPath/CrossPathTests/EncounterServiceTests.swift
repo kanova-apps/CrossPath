@@ -130,7 +130,7 @@ final class EncounterServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = EncounterStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = EncounterService(store: store)
         let users = (0..<501).map { i in NearbyUser(id: UUID(), profile: UserProfile(name: "User \(i)"), rssi: -60) }
         service.record(users)

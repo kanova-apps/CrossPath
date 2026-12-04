@@ -84,7 +84,7 @@ nonisolated struct GoalOpportunityService: Sendable {
 
 // MARK: - Opportunity Mapping
 
-private extension GoalOpportunityService {
+nonisolated private extension GoalOpportunityService {
 
     func opportunityType(
         for goal: NetworkingGoal,
@@ -191,7 +191,7 @@ private extension GoalOpportunityService {
 
 // MARK: - Opportunity Creation
 
-private extension GoalOpportunityService {
+nonisolated private extension GoalOpportunityService {
 
     func makeOpportunity(
         match: GoalOfferingMatch,
@@ -282,7 +282,7 @@ private extension GoalOpportunityService {
 
 // MARK: - Merge Opportunities
 
-private extension GoalOpportunityService {
+nonisolated private extension GoalOpportunityService {
 
     func mergeOpportunities(
         _ opportunities: [ConnectionOpportunity]

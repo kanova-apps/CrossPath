@@ -8,7 +8,7 @@ final class DiscoveryFilterServiceTests: XCTestCase {
         let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let other = NearbyUser(id: UUID(), profile: UserProfile(name: "Zoe", interests: ["Painting"], intents: [.sports], availability: UserAvailability(status: .networking, expiresAt: nil)), rssi: -40, lastSeen: user.lastSeen.addingTimeInterval(1), matchScore: 20)
         let service = DiscoveryFilterService()
-        var filter = DiscoveryFilter.default
+        let filter = DiscoveryFilter.default
         XCTAssertEqual(service.apply(filter, to: [other, user], currentProfile: profile), [user, other])
     }
 
@@ -118,8 +118,8 @@ final class DiscoveryFilterServiceTests: XCTestCase {
     func testReset() throws {
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
         let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
-        let other = NearbyUser(id: UUID(), profile: UserProfile(name: "Zoe", interests: ["Painting"], intents: [.sports], availability: UserAvailability(status: .networking, expiresAt: nil)), rssi: -40, lastSeen: user.lastSeen.addingTimeInterval(1), matchScore: 20)
-        let service = DiscoveryFilterService()
+        _ = NearbyUser(id: UUID(), profile: UserProfile(name: "Zoe", interests: ["Painting"], intents: [.sports], availability: UserAvailability(status: .networking, expiresAt: nil)), rssi: -40, lastSeen: user.lastSeen.addingTimeInterval(1), matchScore: 20)
+        _ = DiscoveryFilterService()
         var filter = DiscoveryFilter.default
         filter.intent = .sports
         filter.minimumMatchScore = 80

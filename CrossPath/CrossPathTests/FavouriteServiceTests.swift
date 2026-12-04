@@ -57,7 +57,7 @@ final class FavouriteServiceTests: XCTestCase {
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
         let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = FavouriteService(store: store)
-        let favourite = FavouriteProfile(user: user)
+        _ = FavouriteProfile(user: user)
         XCTAssertTrue(service.remove(profile.id))
     }
 
@@ -108,7 +108,7 @@ final class FavouriteServiceTests: XCTestCase {
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
         let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = FavouriteService(store: store)
-        let favourite = FavouriteProfile(user: user)
+        _ = FavouriteProfile(user: user)
         service.update([user])
         XCTAssertTrue(service.favourites.isEmpty)
     }
@@ -150,7 +150,7 @@ final class FavouriteServiceTests: XCTestCase {
         let store = FavouriteStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
         let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
-        let service = FavouriteService(store: store)
+        _ = FavouriteService(store: store)
         let favourite = FavouriteProfile(user: user)
         let items = (0..<500).map { i in FavouriteProfile(profile: UserProfile(name: "User \(i)"), matchScore: 0, lastSeenAt: .now) }
         XCTAssertTrue(store.save(items))

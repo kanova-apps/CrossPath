@@ -99,7 +99,7 @@ nonisolated struct GoalMatchingService: Sendable {
 
 private extension GoalMatchingService {
 
-    func findMatches(
+    nonisolated func findMatches(
         goals: [NetworkingGoal],
         offerings: [NetworkingOffering]
     ) -> [GoalOfferingMatch] {
@@ -169,7 +169,7 @@ private extension GoalMatchingService {
 
 private extension GoalMatchingService {
 
-    func directionalScore(
+    nonisolated func directionalScore(
         matches: [GoalOfferingMatch],
         goalCount: Int
     ) -> Double {
@@ -190,7 +190,7 @@ private extension GoalMatchingService {
         return min(max(score, 0), 1)
     }
 
-    func calculateOverallScore(
+    nonisolated func calculateOverallScore(
         outgoingScore: Double,
         incomingScore: Double
     ) -> Double {
@@ -229,9 +229,9 @@ private extension GoalMatchingService {
 }
 // MARK: - Default Rules
 
-extension GoalMatchingService {
+nonisolated extension GoalMatchingService {
 
-    static let defaultRules: [GoalMatchingRule] =
+    private static let defaultRules: [GoalMatchingRule] =
 
         directRules + relatedRules
 

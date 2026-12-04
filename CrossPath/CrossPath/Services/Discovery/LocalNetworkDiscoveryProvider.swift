@@ -43,25 +43,25 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
             let browser = NWBrowser(for: .bonjour(type: "_crosspath._tcp", domain: nil), using: .tcp)
             self.listener = listener; self.browser = browser
             listener.newConnectionHandler = { [weak self] connection in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { connection.cancel(); return }
                     self.launch(connection, initiator: false)
                 }
             }
             listener.stateUpdateHandler = { [weak self] state in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { return }
                     if case .failed(let error) = state { self.fail(error) }
                 }
             }
             browser.stateUpdateHandler = { [weak self] state in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { return }
                     if case .failed(let error) = state { self.fail(error) }
                 }
             }
             browser.browseResultsChangedHandler = { [weak self] results, _ in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { return }
                     self.endpoints = Set(results.compactMap { result in
                         guard case .service(let name, _, _, _) = result.endpoint, name != self.name else { return nil }

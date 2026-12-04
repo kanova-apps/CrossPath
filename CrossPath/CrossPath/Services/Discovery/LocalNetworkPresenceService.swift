@@ -32,7 +32,7 @@ final class LocalNetworkPresenceService: ObservableObject {
             isRunning = true
             status = "Starting local discovery…"
             listener.stateUpdateHandler = { [weak self] state in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { return }
                     switch state {
                     case .ready: self.listenerReady = true; self.refreshStatus()
@@ -44,7 +44,7 @@ final class LocalNetworkPresenceService: ObservableObject {
                 }
             }
             browser.stateUpdateHandler = { [weak self] state in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { return }
                     switch state {
                     case .ready: self.browserReady = true; self.refreshStatus()
@@ -60,7 +60,7 @@ final class LocalNetworkPresenceService: ObservableObject {
                     guard case let .service(name, _, _, _) = result.endpoint else { return nil }
                     return name
                 })
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self, self.generation == token else { return }
                     self.peerCount = names.subtracting([self.localName]).count
                 }

@@ -10,7 +10,7 @@ final class BlockedProfileServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = BlockedProfileStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = BlockedProfileService(store: store)
         XCTAssertTrue(service.block(profile))
         XCTAssertTrue(service.isBlocked(profile.id))
@@ -23,7 +23,7 @@ final class BlockedProfileServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = BlockedProfileStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = BlockedProfileService(store: store)
         XCTAssertTrue(service.block(profile))
         XCTAssertTrue(service.block(profile))
@@ -51,7 +51,7 @@ final class BlockedProfileServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = BlockedProfileStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = BlockedProfileService(store: store)
         XCTAssertTrue(service.block(profile))
         XCTAssertTrue(service.unblock(profile.id))
@@ -66,7 +66,7 @@ final class BlockedProfileServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = BlockedProfileStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = BlockedProfileService(store: store)
         XCTAssertTrue(service.unblock(profile.id))
     }
@@ -78,7 +78,7 @@ final class BlockedProfileServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = BlockedProfileStore(defaults: defaults)
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = BlockedProfileService(store: store)
         XCTAssertTrue(service.block(profile))
         XCTAssertTrue(BlockedProfileService(store: store).isBlocked(profile.id))

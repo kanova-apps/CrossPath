@@ -5,7 +5,7 @@ import XCTest
 final class ProfileDeduplicationServiceTests: XCTestCase {
     func testEmpty() throws {
         let profile = UserProfile(name: "Alex", interests: ["Swift"])
-        let user = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
+        _ = NearbyUser(id: UUID(), profile: profile, rssi: -60, matchScore: 80)
         let service = ProfileDeduplicationService()
         XCTAssertTrue(service.deduplicate([]).isEmpty)
     }

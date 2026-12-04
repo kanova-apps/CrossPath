@@ -18,10 +18,15 @@ final class UnifiedDiscoveryTests: XCTestCase {
         XCTAssertEqual(UnifiedDiscoveryEntry.score([], []), 0)
         XCTAssertEqual(UnifiedDiscoveryEntry.score(["AI", "ai"], ["AI"]), 100)
     }
+    @MainActor
     func testIdentityNamespaces() {
         let id = UUID()
-        XCTAssertNotEqual(UnifiedDiscoveryEntry.ID.local(id), .cloud(id))
+        XCTAssertNotEqual(
+            UnifiedDiscoveryEntry.ID.local(id),
+            .cloud(id)
+        )
     }
+    @MainActor
     func testResultsKeepCloudAndLocalSeparateAndDeduplicate() {
         let id = UUID()
         let local = UnifiedDiscoveryEntry(id: .local(id), name: "Alex", profession: "Engineer", interests: ["Swift"], source: "Bluetooth", score: 50)
