@@ -2,6 +2,27 @@ import XCTest
 @testable import CrossPath
 
 final class BluetoothChatServiceTests: XCTestCase {
+    @MainActor func testDeletingPeerPreservesOtherPeerRetryDeadline() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = UUID()
+        var first = UserProfile(); first.name = "First"
+        var second = UserProfile(); second.name = "Second"
+        let a = Connection(localProfileID: local, requestID: UUID(), profile: first)
+        let b = Connection(localProfileID: local, requestID: UUID(), profile: second)
+        let store = try BluetoothChatStore(localProfileID: local, directory: root)
+        var sent: [BluetoothChatMessage] = []
+        let service = BluetoothChatService(localID: local, store: store, connections: { [a, b] },
+            authorized: { _, _ in true }, ready: { _, _ in true },
+            send: { sent.append($0) }, changed: {}, report: { _ in XCTFail("Unexpected delivery error") })
+        _ = try service.enqueue("Hello", peer: b.remoteProfileID, request: b.requestID)
+        service.tick()
+        XCTAssertEqual(sent.count, 1)
+        try service.deletePeer(a.remoteProfileID)
+        service.tick()
+        XCTAssertEqual(sent.count, 1, "Deleting another peer must not reset the retry deadline")
+    }
+
     @MainActor func testDeliveryAndDuplicateAcknowledgment() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

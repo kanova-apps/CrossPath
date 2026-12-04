@@ -57,8 +57,12 @@ final class BluetoothChatService {
         changed()
     }
     func deletePeer(_ peer: UUID) throws {
+        let ids = store.pendingDeliveryEntries().filter {
+            $0.message.recipientID == peer
+        }.map(\.id)
         try store.deletePeer(peer)
-        attempts.removeAll(); deadlines.removeAll(); changed()
+        for id in ids { attempts[id] = nil; deadlines[id] = nil }
+        changed()
     }
     func retry(_ id: UUID, peer: UUID, request: UUID) throws {
         guard entries(peer: peer, request: request).contains(where: { $0.id == id && $0.status == .failed }) else { throw BluetoothChatStore.Failure.invalidEntry }
@@ -85,6 +89,7 @@ final class BluetoothChatService {
         guard task == nil else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
+                guard self != nil else { return }
                 self?.tick()
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }

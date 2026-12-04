@@ -671,7 +671,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
                     return
                 }
 
-                guard let self,
+                guard !Task.isCancelled, let self,
                       self.isDiscovering else {
                     return
                 }
