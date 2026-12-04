@@ -8,6 +8,8 @@ struct PersonalDataManagementView: View {
     @State private var exporting = false
     @State private var confirm = false
     @State private var message = ""
+    @State private var confirmReportingDeletion = false
+    @State private var deletingReportingAccount = false
     var body: some View {
         Form {
             Section("Export") {
@@ -19,13 +21,16 @@ struct PersonalDataManagementView: View {
             }
             Section("Delete") {
                 Button("Delete all local data", role: .destructive) { confirm = true }
-                Text("Deletes saved profile, activity, connections, trusted peers and signing keys. Previously shared information, exported copies, online safety reports and reporting credentials are not deleted. Contact support for reporting-data deletion requests. Close and reopen the app after reset.")
+                Text("Deletes saved profile, activity, connections, trusted peers and signing keys. Previously shared information, exported copies, online safety reports and reporting credentials are not deleted. Use the separate online reporting account deletion option or contact support. Close and reopen the app after reset.")
             }
             Section("Online reporting data") {
+                Button("Delete online reporting account", role: .destructive) { confirmReportingDeletion = true }
+                    .disabled(deletingReportingAccount)
+                if deletingReportingAccount { ProgressView("Deleting reporting account…") }
                 NavigationLink("Request reporting-data deletion") {
                     CrossPathSupportView(privacyRequest: true)
                 }
-                Text("Online reports and their authentication records are separate from local profile data. Support must handle requests concerning those records.")
+                Text("Online reports and their authentication records are separate from local profile data. Deleting the reporting account removes its authentication and local credentials after confirmation. Safety reports may be retained for safety or legal purposes. Contact support for requests about retained reports.")
                     .font(.footnote)
             }
             if !message.isEmpty { Text(message) }
@@ -35,6 +40,22 @@ struct PersonalDataManagementView: View {
                       defaultFilename: "CrossPath-Data") { result in
             document = nil
             if case .failure(let error) = result { message = error.localizedDescription }
+        }
+        .confirmationDialog("Delete online reporting account?", isPresented: $confirmReportingDeletion, titleVisibility: .visible) {
+            Button("Delete reporting account", role: .destructive) {
+                deletingReportingAccount = true
+                Task { @MainActor in
+                    defer { deletingReportingAccount = false }
+                    do {
+                        try await SafetyReportingService.shared.deleteReportingAccount()
+                        message = "Reporting account removed or no local reporting account exists. Retained safety reports are not deleted by this action."
+                    } catch {
+                        message = "Reporting account deletion not confirmed. Retry or contact support. \(error.localizedDescription)"
+                    }
+                }
+            }
+        } message: {
+            Text("This removes the reporting login and local reporting credentials. Safety reports may be retained. Local profile data is not affected.")
         }
         .confirmationDialog("Permanently delete local data?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Delete local data", role: .destructive) {

@@ -16,7 +16,7 @@ enum CrossPathLegalText {
     If you send an email to support, we receive your email address and the information you choose to include. We use it to respond, investigate safety concerns and manage requests. Email is handled by our email provider. Do not send unnecessary sensitive information.
 
     Your choices
-    Use Privacy & Security to manage sharing, block profiles, export or delete local data. Local deletion does not erase copies on other devices, backups, previously sent emails or online safety reports. Reporting credentials and retry references are retained separately to preserve report continuity and rate limits. Contact support to request deletion of reporting data and credentials. Contact support for requests concerning information held by support.
+    Use Privacy & Security to manage sharing, block profiles, export or delete local data. Local deletion does not erase copies on other devices, backups, previously sent emails or online safety reports. Reporting credentials and retry references are retained separately to preserve report continuity and rate limits. Use Personal data to delete the online reporting account and its local credentials. Safety reports may remain for safety or legal purposes. Contact support to request access to or deletion of retained reporting data. Contact support for requests concerning information held by support.
 
     Contact
     kanova.support@gmail.com

@@ -7,6 +7,7 @@ import CryptoKit
     private let base = URL(string: "https://gcldsnovshsfrbrdgmhp.supabase.co")!
     private let storage = "ca.kanova.CrossPath.safety.v1"
     private var busy = false
+    private let transport = URLSession(configuration: .ephemeral)
 
     struct Receipt: Decodable {
         let success: Bool
@@ -30,9 +31,10 @@ import CryptoKit
         let fingerprint: Data
     }
     enum Failure: LocalizedError {
-        case configuration, storage, busy, authentication, rateLimit, rejected, unavailable
+        case configuration, storage, busy, authentication, rateLimit, rejected, unavailable, deletionUnconfirmed
         var errorDescription: String? {
             switch self {
+            case .deletionUnconfirmed: "Account deletion could not be confirmed. Contact support before creating another reporting account."
             case .configuration: "Online reporting is not configured. Contact support instead."
             case .storage: "Secure storage is unavailable. Unlock your device and retry."
             case .busy: "Another report is being submitted. Please retry shortly."
@@ -78,7 +80,7 @@ import CryptoKit
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.httpBody = body
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
         return (data, http.statusCode)
     }
@@ -93,12 +95,51 @@ import CryptoKit
         try save(session, account: "session")
         return session
     }
+    // Delete only the reporting account. Safety records may be retained by the server.
+    func deleteReportingAccount() async throws {
+        guard !busy else { throw Failure.busy }
+        busy = true
+        defer { busy = false }
+        guard let old = try read(Session.self, account: "session") else {
+            if try read(Bool.self, account: "deletion-pending") == true { throw Failure.deletionUnconfirmed }
+            try clearReportingStorage()
+            return
+        }
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "CrossPathSafetyPublishableKey") as? String,
+              key.hasPrefix("sb_publishable_"), !key.contains("REPLACE") else { throw Failure.configuration }
+        try save(true, account: "deletion-pending")
+        var auth = old
+        if (old.expires_at ?? 0) <= Date().timeIntervalSince1970 + 60 {
+            auth = try await session(key: key, forceRefresh: true)
+        }
+        let body = Data("{}".utf8)
+        var (data, status) = try await request("/functions/v1/delete-reporting-account", key: key, token: auth.access_token, body: body)
+        if status == 401 {
+            auth = try await session(key: key, forceRefresh: true)
+            (data, status) = try await request("/functions/v1/delete-reporting-account", key: key, token: auth.access_token, body: body)
+        }
+        struct Confirmation: Decodable { let success: Bool }
+        guard status == 200, (try? JSONDecoder().decode(Confirmation.self, from: data))?.success == true else {
+            throw Failure.deletionUnconfirmed
+        }
+        try clearReportingStorage()
+    }
+
+    private func clearReportingStorage() throws {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: storage,
+                                kSecAttrSynchronizable as String: false]
+        let status = SecItemDelete(q as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.storage }
+    }
+
     func submit(profileID: UUID, reason: ReportReason, details: String, source: String, reportID: UUID) async throws -> Receipt {
         guard !busy else { throw Failure.busy }
         busy = true
         defer { busy = false }
         guard let key = Bundle.main.object(forInfoDictionaryKey: "CrossPathSafetyPublishableKey") as? String,
               key.hasPrefix("sb_publishable_"), !key.contains("REPLACE") else { throw Failure.configuration }
+        guard try read(Bool.self, account: "deletion-pending") != true else { throw Failure.deletionUnconfirmed }
         let account = "pending-" + profileID.uuidString
         let canonical = Pending(client_report_id: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, reported_profile_id: profileID.uuidString, reason: reason.rawValue, description: String(details.prefix(500)), source: source)
         let encoder = JSONEncoder()
@@ -119,7 +160,9 @@ import CryptoKit
         if status == 401 { throw Failure.authentication }
         if (400..<500).contains(status) { throw Failure.rejected }
         guard (status == 200 || status == 201), let receipt = try? JSONDecoder().decode(Receipt.self, from: data), receipt.success else { throw Failure.unavailable }
-        // Retain only the last payload fingerprint and identifier for safe identical retries after relaunch.
+        // A confirmed delivery ends this retry. A later intentional report gets a new ID.
+        // If cleanup fails, retaining the reference is safer than risking duplicate delivery.
+        _ = SecItemDelete(query(account) as CFDictionary)
         return receipt
     }
 }
