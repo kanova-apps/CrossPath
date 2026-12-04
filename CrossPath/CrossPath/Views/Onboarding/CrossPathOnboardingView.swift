@@ -20,22 +20,27 @@ struct CrossPathOnboardingView: View {
         Page(
             symbol: "dot.radiowaves.left.and.right",
             title: "Discover people. Create opportunities.",
-            detail: "Meet nearby people with shared interests and complementary goals."
+            detail: "Meet nearby people with shared interests and complementary goals. No manual account registration is required for local networking."
         ),
         Page(
             symbol: "person.2",
             title: "Make meaningful connections",
-            detail: "Create a profile, discover compatibility and send connection requests. Accepted connections can exchange private Bluetooth messages in supported builds."
+            detail: "Use Bluetooth discovery to find compatible profiles and send connection requests. Accepted connections can exchange private Bluetooth messages when compatible devices are in range."
         ),
         Page(
             symbol: "shield.lefthalf.filled",
             title: "Your privacy comes first",
-            detail: "Discovery uses Bluetooth when you choose to start it. Review what your profile shares in Privacy & Security. Nearby discovery and chat require compatible devices in range; identity verification is available separately."
+            detail: "Your profile is stored locally and selected information is shared with nearby participants during discovery. You control when discovery starts. Online safety reporting requires internet access and may create a pseudonymous reporting account."
+        ),
+        Page(
+            symbol: "hand.raised.fill",
+            title: "Connect safely",
+            detail: "Respect others and follow our Community Guidelines. Block unwanted contacts or report inappropriate behavior. Reports and related identifiers may be sent to our safety service. Visit the Safety Center for support and personal data controls."
         ),
         Page(
             symbol: "person.crop.circle.badge.plus",
             title: "Tell people about yourself",
-            detail: "Add your name, interests and networking goals. You can edit your profile and sharing preferences before starting discovery."
+            detail: "Add your name, interests and networking goals. Review your sharing preferences before starting discovery. Bluetooth access supports nearby networking; camera access is used for QR scanning."
         )
     ]
 
