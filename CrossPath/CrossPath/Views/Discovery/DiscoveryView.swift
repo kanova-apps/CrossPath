@@ -584,12 +584,29 @@ struct DiscoveryView: View {
 
                 LazyVStack(spacing: 12) {
                     ForEach(viewModel.filteredUsers, id: \.profile.id) { user in
-                        Button {
-                            selectedUser = user
-                        } label: {
-                            nearbyUserRow(user)
+                        HStack(spacing: 8) {
+                            Button {
+                                selectedUser = user
+                            } label: {
+                                nearbyUserRow(user)
+                            }
+                            .buttonStyle(.plain)
+                            if NetworkingBuildConfiguration.encryptedConnectionsEnabled,
+                               !viewModel.isBlocked(user.profile.id),
+                               viewModel.connectionRelationship(for: user.profile.id) == .connected,
+                               let connection = viewModel.connectionSnapshot.connected.first(where: {
+                                   $0.remoteProfileID == user.profile.id && $0.localProfileID == viewModel.profile.id
+                               }) {
+                                NavigationLink {
+                                    BluetoothChatView(connection: connection)
+                                } label: {
+                                    Image(systemName: "message.fill")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Message \(user.profile.name)")
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

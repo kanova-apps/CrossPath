@@ -51,6 +51,7 @@ struct UnifiedDiscoveryPanel: View {
     @State private var rows: [CloudProfile] = []
     @State private var expires = Date.distantPast
     @State private var message = ""
+    @State private var needsCloudProfile = false
     @State private var stopping = false
     @State private var selectedLocalUser: NearbyUser?
     @Binding var query: String
@@ -78,13 +79,17 @@ struct UnifiedDiscoveryPanel: View {
                 Label(stopping ? "Stopping location discovery…" : (message.isEmpty ? "Location discovery ready" : message), systemImage: "location.circle")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if enabled && needsCloudProfile {
+                NavigationLink("Complete cloud profile") { CloudAccountView() }
+                Button("Retry location discovery") { reconcile() }.disabled(worker != nil || stopping)
+            }
             if showResults || showRadar {
             TimelineView(.periodic(from: .now, by: enabled ? 5 : 60)) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     let results = entries
                     Text("\(results.count) matching profiles").font(.caption).foregroundStyle(.secondary)
                     if showRadar {
-                        unifiedRadar(results)
+                        unifiedRadar(results.filter { $0.source != "GPS" })
                     } else {
                     ForEach(results) { entry in
                         VStack(alignment: .leading) {
@@ -196,6 +201,7 @@ struct UnifiedDiscoveryPanel: View {
         guard enabled, worker == nil, !stopping, authentication.configured,
               authentication.signedIn, !authentication.recovery,
               scenePhase == .active, viewModel.isDiscovering, viewModel.discoverySession?.id == session else { return }
+        needsCloudProfile = false
         runningSession = session
         message = "Waiting for location"
         worker = Task { @MainActor in
@@ -231,6 +237,14 @@ struct UnifiedDiscoveryPanel: View {
     @MainActor private func run(session: UUID) async {
         guard let client = SupabaseClientProvider.shared.client else { message = "Cloud unavailable"; return }
         do {
+            let account = try await client.auth.session.user.id
+            let cloudProfile = try await CloudBackendService(client: client).download()
+            guard isCurrent(session), try await client.auth.session.user.id == account, isCurrent(session) else { return }
+            guard cloudProfile != nil else {
+                needsCloudProfile = true
+                message = "Cloud profile required for location discovery"
+                return
+            }
             location.start()
             while isCurrent(session) {
                 if location.authorizationUnavailable { return }
@@ -254,6 +268,11 @@ struct UnifiedDiscoveryPanel: View {
                 } catch is CancellationError { return } catch {
                     guard isCurrent(session) else { return }
                     rows = []; expires = .distantPast
+                    if error.localizedDescription.localizedCaseInsensitiveContains("profile required") {
+                        needsCloudProfile = true
+                        message = "Cloud profile required for location discovery"
+                        return
+                    }
                     message = "GPS retrying: \(error.localizedDescription)"
                 }
                 try await Task.sleep(for: .seconds(15))

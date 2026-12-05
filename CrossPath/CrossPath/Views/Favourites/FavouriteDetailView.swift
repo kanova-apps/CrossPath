@@ -53,6 +53,13 @@ struct FavouriteDetailView: View {
 
             profileSection
 
+            if viewModel.connectionsEnabled, !viewModel.isBlocked(profile.id),
+               viewModel.connectionRelationship(for: profile.id) == .connected {
+                Section {
+                    ConnectionProfileActions(profile: profile, connectedOnly: true)
+                }
+            }
+
             matchSection
 
             savedInformationSection

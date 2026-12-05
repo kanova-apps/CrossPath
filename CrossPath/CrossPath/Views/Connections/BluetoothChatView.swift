@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreBluetooth
 
 struct BluetoothChatView: View {
     @EnvironmentObject private var viewModel: DiscoveryViewModel
@@ -30,8 +31,10 @@ struct BluetoothChatView: View {
                 .font(.caption.weight(.semibold)).foregroundStyle(CrossPathTheme.accent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(CrossPathTheme.accent.opacity(0.10), in: Capsule()).padding(.top, 8)
-            Text(viewModel.isDiscovering ? "Discovery active · delivery requires a nearby peer" : "Discovery stopped · messages can queue until discovery resumes")
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(8)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Text(deliveryStatus)
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(8)
+            }
             if !authorized {
                 ContentUnavailableView("Conversation unavailable", systemImage: "lock", description: Text("An accepted connection is required."))
             } else {
@@ -89,6 +92,7 @@ struct BluetoothChatView: View {
                     .background(CrossPathTheme.surface)
             }
         }
+        .toolbar(.hidden, for: .tabBar)
         .navigationTitle(connection.profile.name)
         .navigationBarTitleDisplayMode(.inline)
         .tint(CrossPathTheme.accent)
@@ -143,6 +147,13 @@ struct BluetoothChatView: View {
         .onChange(of: entries.last?.id) { _, _ in
             viewModel.markChatRead(peer: peer, request: request)
         }
+    }
+    private var deliveryStatus: String {
+        if !viewModel.bluetoothDiscoveryEnabled { return "Bluetooth discovery is off. Messages will queue. Wi-Fi discovery does not deliver this chat." }
+        if viewModel.bluetoothState != .poweredOn { return "Bluetooth is unavailable. Messages will queue." }
+        if !viewModel.isDiscovering { return "Start discovery on both devices to deliver queued messages." }
+        if !viewModel.isBluetoothChatReady(peer: peer, request: request) { return "Waiting for a secure Bluetooth connection. Messages will queue." }
+        return "Secure Bluetooth peer available · awaiting delivery acknowledgments"
     }
     private func send() {
         guard authorized, validDraft else { return }

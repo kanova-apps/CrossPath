@@ -80,6 +80,7 @@ struct ProfileView: View {
         Form {
             profileCompletionSection
             personalInformationSection
+            availabilitySection
             interestsSection
             connectionIntentSection
             networkingPreferencesSection
@@ -237,6 +238,30 @@ struct ProfileView: View {
             )
             .lineLimit(3...6)
             .focused($focusedField, equals: .bio)
+        }
+    }
+    
+    // MARK: - Availability
+
+    private var availabilitySection: some View {
+        Section {
+            NavigationLink {
+                AvailabilityView()
+            } label: {
+                HStack {
+                    Label("My Status", systemImage: "clock")
+
+                    Spacer()
+
+                    AvailabilityBadge(
+                        availability: viewModel.profile.currentAvailability
+                    )
+                }
+            }
+        } header: {
+            Text("Availability")
+        } footer: {
+            Text("Let nearby people know when you're available to connect.")
         }
     }
 

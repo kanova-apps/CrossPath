@@ -83,6 +83,11 @@ final class DiscoveryViewModel: ObservableObject {
         guard chatIdentity == profile.id, let chatService else { throw ConnectionTransportError.peerUnavailable }
         try chatService.deleteConversation(peer: peer, request: request)
     }
+    func isBluetoothChatReady(peer: UUID, request: UUID) -> Bool {
+        bluetoothDiscoveryEnabled && bluetoothState == .poweredOn && isDiscovering &&
+        chatAuthorized(peer, request) &&
+        (discoveryService as? BluetoothDiscoveryService)?.canSendChat(to: peer, requestID: request) == true
+    }
     func sendChatText(_ text: String, peer: UUID, request: UUID) throws {
         guard chatIdentity == profile.id, let chatService else { throw ConnectionTransportError.peerUnavailable }
         try chatService.enqueue(text, peer: peer, request: request)
