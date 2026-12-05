@@ -20,7 +20,9 @@ struct DiscoveryView: View {
     @State private var displayMode: DisplayMode = .radar
     
     @State private var showFilters = false
-    @State private var gpsRadius = 5
+    @State private var showLocationConsent = false
+    @AppStorage("discovery.locationChoiceMade") private var locationChoiceMade = false
+    @AppStorage("discovery.gpsRadius") private var gpsRadius = 25
     @State private var resultSource = "All"
     @State private var resultQuery = ""
     @State private var minimumOverlap = 0
@@ -93,6 +95,22 @@ struct DiscoveryView: View {
             }
             .environmentObject(viewModel)
         }
+        .alert("Include location discovery?", isPresented: $showLocationConsent) {
+            Button("Enable Location") {
+                locationChoiceMade = true
+                viewModel.gpsDiscoveryEnabled = true
+                viewModel.startDiscovery()
+            }
+            Button("Local Discovery Only", role: .cancel) {
+                locationChoiceMade = true
+                viewModel.startDiscovery()
+            }
+        } message: {
+            Text("Share rounded coordinates during active discovery to find people within your selected radius (25 km by default). You can change this in Discovery Settings.")
+        }
+        .alert("Bluetooth Discovery", isPresented: Binding(get: { !showFilters && viewModel.bluetoothSettingsNotice != nil }, set: { if !$0 { viewModel.clearBluetoothSettingsNotice() } })) {
+            Button("OK", role: .cancel) { viewModel.clearBluetoothSettingsNotice() }
+        } message: { Text(viewModel.bluetoothSettingsNotice ?? "") }
         .sheet(isPresented: $showFilters) {
             NavigationStack {
                 DiscoveryFilterView(
@@ -433,7 +451,7 @@ struct DiscoveryView: View {
             transaction.disablesAnimations = true
 
             withTransaction(transaction) {
-                viewModel.toggleDiscovery()
+                requestDiscovery()
             }
         } label: {
 
@@ -837,6 +855,16 @@ struct DiscoveryView: View {
     }
 
     // MARK: - Actions
+
+    private func requestDiscovery() {
+        #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
+        if !viewModel.isDiscovering && !viewModel.isStartingDiscovery && !viewModel.discoveryPaused && !locationChoiceMade && !viewModel.gpsDiscoveryEnabled && authentication.configured && authentication.signedIn && !authentication.recovery {
+            showLocationConsent = true
+            return
+        }
+        #endif
+        viewModel.toggleDiscovery()
+    }
 
     private func toggleDiscovery() {
         if viewModel.isDiscovering || viewModel.isStartingDiscovery || viewModel.discoveryPaused {

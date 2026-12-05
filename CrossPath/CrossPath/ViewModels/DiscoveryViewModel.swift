@@ -423,8 +423,65 @@ final class DiscoveryViewModel: ObservableObject {
 
     @Published var gpsDiscoveryEnabled = false
     @Published private(set) var discoveryPaused = false
-    @Published var bluetoothDiscoveryEnabled = true
-    @Published var wifiDiscoveryEnabled = false
+    @Published private(set) var bluetoothDiscoveryEnabled = false
+    @Published private(set) var bluetoothEnablePending = false
+    @Published private(set) var bluetoothSettingsNotice: String?
+    private var bluetoothPreferred = true
+    private var persistDiscoveryPreferences = false
+    private var startAfterBluetoothCheck = false
+    private var bluetoothCheckTask: Task<Void, Never>?
+    @Published var wifiDiscoveryEnabled = false {
+        didSet { if persistDiscoveryPreferences { UserDefaults.standard.set(wifiDiscoveryEnabled, forKey: "discovery.wifiPreferred") } }
+    }
+
+    func setBluetoothDiscoveryEnabled(_ enabled: Bool) {
+        bluetoothPreferred = enabled
+        if persistDiscoveryPreferences { UserDefaults.standard.set(enabled, forKey: "discovery.bluetoothPreferred") }
+        bluetoothSettingsNotice = nil
+        if !enabled {
+            bluetoothEnablePending = false
+            bluetoothDiscoveryEnabled = false
+            return
+        }
+        checkBluetoothAvailability()
+    }
+
+    func preparePreferredBluetooth() {
+        if bluetoothPreferred && bluetoothState == .unknown && !bluetoothEnablePending {
+            checkBluetoothAvailability()
+        }
+    }
+
+    func clearBluetoothSettingsNotice() { bluetoothSettingsNotice = nil }
+
+    private func checkBluetoothAvailability() {
+        bluetoothEnablePending = true
+        (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
+        if bluetoothState != .unknown && bluetoothState != .resetting {
+            applyBluetoothState(bluetoothState)
+        }
+    }
+
+    private func applyBluetoothState(_ state: CBManagerState) {
+        bluetoothState = state
+        bluetoothDiscoveryEnabled = bluetoothPreferred && state == .poweredOn
+        guard state != .unknown && state != .resetting else { return }
+        if bluetoothEnablePending {
+            bluetoothEnablePending = false
+            switch state {
+            case .poweredOff: bluetoothSettingsNotice = "Turn on Bluetooth in Settings → Bluetooth, then try again."
+            case .unauthorized: bluetoothSettingsNotice = "Allow Bluetooth access in CrossPath settings, then try again."
+            case .unsupported: bluetoothSettingsNotice = "Bluetooth discovery is not supported on this device."
+            default: break
+            }
+        }
+        if startAfterBluetoothCheck {
+            startAfterBluetoothCheck = false
+            bluetoothCheckTask?.cancel()
+            isStartingDiscovery = false
+            startDiscovery()
+        }
+    }
     private let discoveryCoordinator: DiscoveryCoordinator
     private let discoveryService: any BluetoothDiscoveryProtocol
 
@@ -493,6 +550,11 @@ final class DiscoveryViewModel: ObservableObject {
         self.matchCacheService = MatchCacheService(  matchingService: matchingService)
 
         self.profile = self.profileStore.load()
+        if discoveryService == nil {
+            bluetoothPreferred = UserDefaults.standard.object(forKey: "discovery.bluetoothPreferred") as? Bool ?? true
+            wifiDiscoveryEnabled = UserDefaults.standard.object(forKey: "discovery.wifiPreferred") as? Bool ?? true
+            persistDiscoveryPreferences = true
+        }
 
         if let bluetooth = self.discoveryService as? BluetoothDiscoveryService {
             bluetooth.isChatAuthorized = { [weak self] peer, request in self?.chatAuthorized(peer, request) ?? false }
@@ -580,7 +642,7 @@ final class DiscoveryViewModel: ObservableObject {
     // MARK: - Discovery Actions
 
     func toggleDiscovery() {
-        if isDiscovering || isStartingDiscovery || discoveryPaused {
+        if isDiscovering || isStartingDiscovery || discoveryPaused || startAfterBluetoothCheck {
             stopDiscovery()
         } else {
             startDiscovery()
@@ -605,13 +667,31 @@ final class DiscoveryViewModel: ObservableObject {
             return
         }
 
-        var sources = Set<DiscoverySource>()
-        if bluetoothDiscoveryEnabled {
-            if NetworkingBuildConfiguration.cloudNetworkingEnabled {
-                (discoveryService as? BluetoothDiscoveryService)?.prepareBluetooth()
-                sources.insert(.bluetooth)
-            } else if bluetoothState == .poweredOn { sources.insert(.bluetooth) }
+        if bluetoothPreferred && bluetoothState == .unknown && !startAfterBluetoothCheck {
+            startAfterBluetoothCheck = true
+            isStartingDiscovery = true
+            checkBluetoothAvailability()
+            bluetoothCheckTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled, let self, self.startAfterBluetoothCheck else { return }
+                self.startAfterBluetoothCheck = false
+                self.bluetoothEnablePending = false
+                self.isStartingDiscovery = false
+                self.startDiscoveryWithoutBluetoothWait()
+            }
+            return
         }
+        beginAvailableDiscovery()
+    }
+
+    private func startDiscoveryWithoutBluetoothWait() {
+        guard isApplicationActive, !personalDataResetInProgress, !privacyHidden, LegalAcceptanceStore().isAccepted, profile.isValid else { return }
+        beginAvailableDiscovery()
+    }
+
+    private func beginAvailableDiscovery() {
+        var sources = Set<DiscoverySource>()
+        if bluetoothDiscoveryEnabled && bluetoothState == .poweredOn { sources.insert(.bluetooth) }
         if NetworkingBuildConfiguration.cloudNetworkingEnabled && wifiDiscoveryEnabled { sources.insert(.localNetwork) }
         let gps = NetworkingBuildConfiguration.cloudNetworkingEnabled && gpsDiscoveryEnabled
         guard !sources.isEmpty || gps else {
@@ -635,6 +715,8 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func stopDiscovery() {
+        startAfterBluetoothCheck = false
+        bluetoothCheckTask?.cancel()
         discoveryPaused = false
 
         isStartingDiscovery = false
@@ -831,7 +913,8 @@ final class DiscoveryViewModel: ObservableObject {
         discoveryService.bluetoothStatePublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .assign(to: &$bluetoothState)
+            .sink { [weak self] state in self?.applyBluetoothState(state) }
+            .store(in: &cancellables)
 
         // MARK: - Error Handling
 

@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import CoreBluetooth
+import UIKit
 
 struct DiscoveryFilterView: View {
 
@@ -16,6 +18,7 @@ struct DiscoveryFilterView: View {
     private var viewModel: DiscoveryViewModel
 
     @State private var draft: DiscoveryFilter
+    @AppStorage("discovery.locationChoiceMade") private var locationChoiceMade = false
 
     // MARK: - Initialization
 
@@ -27,7 +30,7 @@ struct DiscoveryFilterView: View {
     @Binding private var minimumOverlap: Int
     @Binding private var gpsBusy: Bool
 
-    init(filter: DiscoveryFilter, gpsEnabled: Binding<Bool> = .constant(false), gpsRadius: Binding<Int> = .constant(5), resultSource: Binding<String> = .constant("All"), resultQuery: Binding<String> = .constant(""), minimumOverlap: Binding<Int> = .constant(0), gpsBusy: Binding<Bool> = .constant(false)) {
+    init(filter: DiscoveryFilter, gpsEnabled: Binding<Bool> = .constant(false), gpsRadius: Binding<Int> = .constant(25), resultSource: Binding<String> = .constant("All"), resultQuery: Binding<String> = .constant(""), minimumOverlap: Binding<Int> = .constant(0), gpsBusy: Binding<Bool> = .constant(false)) {
         _draft = State(initialValue: filter)
         _gpsEnabled = gpsEnabled
         _gpsRadius = gpsRadius
@@ -41,15 +44,15 @@ struct DiscoveryFilterView: View {
 
     private var providerSection: some View {
         Section {
-            Toggle("Bluetooth discovery", isOn: $viewModel.bluetoothDiscoveryEnabled)
-                .disabled(sessionBusy)
-            if viewModel.bluetoothDiscoveryEnabled {
+            Toggle("Bluetooth discovery", isOn: Binding(get: { viewModel.bluetoothDiscoveryEnabled }, set: { viewModel.setBluetoothDiscoveryEnabled($0) }))
+                .disabled(sessionBusy || viewModel.bluetoothEnablePending)
+            if viewModel.bluetoothEnablePending || viewModel.bluetoothState != .poweredOn {
                 Text(viewModel.bluetoothStatus).font(.caption).foregroundStyle(.secondary)
             }
             #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             Toggle("Wi-Fi discovery", isOn: $viewModel.wifiDiscoveryEnabled)
                 .disabled(sessionBusy)
-            Toggle("Location discovery (opt-in)", isOn: $gpsEnabled)
+            Toggle("Location discovery (opt-in)", isOn: Binding(get: { gpsEnabled }, set: { gpsEnabled = $0; locationChoiceMade = true }))
                 .disabled(sessionBusy || gpsBusy || !authentication.configured || !authentication.signedIn || authentication.recovery)
             if gpsEnabled {
                 Picker("GPS radius", selection: $gpsRadius) {
@@ -93,6 +96,15 @@ struct DiscoveryFilterView: View {
 
             resetSection
         }
+        .alert("Bluetooth Discovery", isPresented: Binding(get: { viewModel.bluetoothSettingsNotice != nil }, set: { if !$0 { viewModel.clearBluetoothSettingsNotice() } })) {
+            if viewModel.bluetoothState == .unauthorized {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            }
+            Button("OK", role: .cancel) { viewModel.clearBluetoothSettingsNotice() }
+        } message: { Text(viewModel.bluetoothSettingsNotice ?? "") }
+        .task { viewModel.preparePreferredBluetooth() }
         .navigationTitle("Discovery Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

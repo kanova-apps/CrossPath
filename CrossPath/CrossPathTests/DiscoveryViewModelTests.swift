@@ -476,13 +476,13 @@ extension DiscoveryViewModelTests {
         XCTAssertFalse(context.viewModel.isDiscovering)
 
         XCTAssertEqual(
-
             context.bluetoothService.startCallCount,
-
-            NetworkingBuildConfiguration.cloudNetworkingEnabled ? 1 : 0
-
+            0,
+            "Bluetooth discovery must not start when Bluetooth is powered off."
         )
-
+        XCTAssertFalse(
+            context.viewModel.bluetoothDiscoveryEnabled
+        )
     }
 
     @MainActor
@@ -2048,7 +2048,7 @@ extension DiscoveryViewModelTests {
             UserDefaults.standard.set(previous, forKey: LegalAcceptanceStore.key)
         }
         let vm = context.viewModel
-        vm.bluetoothDiscoveryEnabled = false
+        vm.setBluetoothDiscoveryEnabled(false)
         vm.wifiDiscoveryEnabled = false
         vm.gpsDiscoveryEnabled = true
         vm.profile = makeProfile()
@@ -2086,7 +2086,7 @@ extension DiscoveryViewModelTests {
         }
         let vm = context.viewModel
         vm.profile = makeProfile()
-        vm.bluetoothDiscoveryEnabled = false
+        vm.setBluetoothDiscoveryEnabled(false)
         vm.wifiDiscoveryEnabled = false
         vm.gpsDiscoveryEnabled = false
         vm.startDiscovery()

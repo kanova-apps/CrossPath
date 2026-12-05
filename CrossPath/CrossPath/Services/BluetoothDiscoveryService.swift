@@ -199,7 +199,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             delegate: self,
             queue: nil,
             options: [
-                CBCentralManagerOptionShowPowerAlertKey: true
+                CBCentralManagerOptionShowPowerAlertKey: false
             ]
         )
 
@@ -207,7 +207,7 @@ final class BluetoothDiscoveryService: NSObject, ObservableObject {
             delegate: self,
             queue: nil,
             options: [
-                CBPeripheralManagerOptionShowPowerAlertKey: true
+                CBPeripheralManagerOptionShowPowerAlertKey: false
             ]
         )
         
