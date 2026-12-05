@@ -49,7 +49,7 @@ struct CrossPathApp: App {
                 Task { await authentication.handleCallback(url) }
             }
             .sheet(isPresented: Binding(
-                get: { authentication.recovery },
+                get: { authentication.recovery && authentication.codePurpose == nil },
                 set: { _ in }
             )) {
                 NavigationStack { CloudAccountView() }

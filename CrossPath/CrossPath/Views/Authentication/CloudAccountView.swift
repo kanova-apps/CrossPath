@@ -5,6 +5,9 @@ struct CloudAccountView: View {
     @EnvironmentObject private var discovery: DiscoveryViewModel
     @State private var email = ""
     @State private var password = ""
+    @State private var code = ""
+    @State private var confirmation = ""
+    @State private var showPassword = false
     @State private var registering = false
     @State private var confirmDelete = false
 
@@ -15,11 +18,31 @@ struct CloudAccountView: View {
                 Text("Cloud configuration is missing.")
             } else if model.restoring {
                 ProgressView("Restoring account…")
+            } else if let purpose = model.codePurpose {
+                Section(purpose == .signup ? "Verify your email" : "Recovery code") {
+                    Text("Enter the 8-digit code sent to \(model.codeEmail).")
+                    TextField("Verification code", text: $code)
+                        .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        .onChange(of: code) { _, value in
+                            code = String(value.filter { $0.isASCII && $0.isNumber }.prefix(8))
+                        }
+                    Button("Verify code") { Task { await model.verifyCode(code) } }
+                        .disabled(code.count != 8 || model.busy)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let remaining = max(0, Int(ceil(model.resendAfter.timeIntervalSince(context.date))))
+                        Button(remaining > 0 ? "Resend in \(remaining)s" : "Resend code") {
+                            code = ""; Task { await model.resendCode() }
+                        }.disabled(remaining > 0 || model.busy)
+                    }
+                    Button("Cancel", role: .cancel) { code = ""; model.cancelCode() }.disabled(model.busy)
+                }
             } else if model.recovery {
                 Section("Choose a new password") {
-                    SecureField("New password", text: $password).textContentType(.newPassword)
-                    Button("Update password") { let value = password; password = ""; Task { await model.updatePassword(value) } }
-                        .disabled(password.count < 8 || model.busy)
+                    passwordField("New password", new: true)
+                    SecureField("Confirm password", text: $confirmation).textContentType(.newPassword)
+                    Toggle("Show password", isOn: $showPassword)
+                    Button("Update password") { let value = password; password = ""; confirmation = ""; Task { await model.updatePassword(value) } }
+                        .disabled(password.count < 8 || password != confirmation || model.busy)
                     Button("Cancel recovery", role: .cancel) { Task { await model.signOut() } }.disabled(model.busy)
                 }
             } else if model.signedIn {
@@ -44,13 +67,16 @@ struct CloudAccountView: View {
             } else {
                 Section(registering ? "Create account" : "Sign in") {
                     TextField("Email", text: $email).textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField(registering ? "Password (8+ characters)" : "Password", text: $password).textContentType(registering ? .newPassword : .password)
+                    passwordField(registering ? "Password (8+ characters)" : "Password", new: registering)
+                    if registering { SecureField("Confirm password", text: $confirmation).textContentType(.newPassword) }
+                    Toggle("Show password", isOn: $showPassword)
                     Button(registering ? "Create account" : "Sign in") {
                         let address = email, value = password, create = registering
-                        password = ""
+                        password = ""; confirmation = ""
                         Task { if create { await model.signUp(address, value) } else { await model.signIn(address, value) } }
-                    }.disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.count < (registering ? 8 : 1) || model.busy)
-                    Button(registering ? "Already have an account?" : "Create an account") { registering.toggle(); password = "" }.disabled(model.busy)
+                    }.disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.count < (registering ? 8 : 1) || (registering && password != confirmation) || model.busy)
+                    Button(registering ? "Already have an account?" : "Create an account") { registering.toggle(); password = ""; confirmation = "" }.disabled(model.busy)
+                    Button("Resend verification code") { Task { await model.startConfirmation(email) } }.disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.busy)
                     Button("Forgot password?") { let address = email; Task { await model.requestRecovery(address) } }.disabled(email.isEmpty || model.busy)
                 }
             }
@@ -61,6 +87,15 @@ struct CloudAccountView: View {
             Button("Delete cloud account", role: .destructive) { Task { await model.deleteAccount() } }
             Button("Cancel", role: .cancel) {}
         }
-        .onChange(of: model.signedIn) { _, _ in password = "" }
+        .onChange(of: model.signedIn) { _, _ in password = ""; confirmation = "" }
+        .onChange(of: model.codePurpose) { _, _ in code = "" }
+    }
+    @ViewBuilder private func passwordField(_ title: String, new: Bool) -> some View {
+        if showPassword {
+            TextField(title, text: $password).textContentType(new ? .newPassword : .password)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        } else {
+            SecureField(title, text: $password).textContentType(new ? .newPassword : .password)
+        }
     }
 }

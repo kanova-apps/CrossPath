@@ -12,6 +12,10 @@ final class AuthenticationViewModel: ObservableObject {
     @Published private(set) var message = ""
     @Published private(set) var profileSyncEnabled = false
     @Published private(set) var profileSyncMessage = ""
+    enum CodePurpose: Equatable { case signup, recovery }
+    @Published private(set) var codePurpose: CodePurpose?
+    @Published private(set) var codeEmail = ""
+    @Published private(set) var resendAfter = Date.distantPast
     private var accountID: UUID?
     private var observing = false
 
@@ -53,7 +57,7 @@ final class AuthenticationViewModel: ObservableObject {
         for await (event, session) in service.client.auth.authStateChanges {
             if Task.isCancelled { return }
             if event == .passwordRecovery { recovery = true }
-            if session == nil { recovery = false }
+            if session == nil && codePurpose != .recovery { recovery = false }
             if accountID != session?.user.id || recovery { disableProfileSync() }
             accountID = session?.user.id
             signedIn = session != nil
@@ -66,8 +70,48 @@ final class AuthenticationViewModel: ObservableObject {
         await perform { try await $0.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password) }
     }
     func signUp(_ email: String, _ password: String) async {
-        await perform(success: "Check your email for a confirmation link if required.") {
-            try await $0.signUp(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        await perform {
+            let active = try await $0.signUp(email: address, password: password)
+            if !active { self.beginCode(.signup, email: address) }
+        }
+    }
+    private func beginCode(_ purpose: CodePurpose, email: String) {
+        codeEmail = email
+        codePurpose = purpose
+        resendAfter = Date().addingTimeInterval(60)
+    }
+    func cancelCode() {
+        guard !busy else { return }
+        codePurpose = nil; codeEmail = ""; message = ""
+    }
+    func verifyCode(_ code: String) async {
+        guard let purpose = codePurpose, code.count == 8,
+              code.utf8.allSatisfy({ (48...57).contains($0) }) else { return }
+        await perform {
+            if purpose == .recovery { self.recovery = true; self.disableProfileSync() }
+            do {
+                try await $0.verifyCode(email: self.codeEmail, code: code, recovery: purpose == .recovery)
+                self.codePurpose = nil; self.codeEmail = ""
+            } catch {
+                if purpose == .recovery { self.recovery = false }
+                throw error
+            }
+        }
+    }
+    func resendCode() async {
+        guard let purpose = codePurpose, Date() >= resendAfter else { return }
+        await perform {
+            if purpose == .signup { try await $0.resendConfirmation(email: self.codeEmail) }
+            else { try await $0.requestRecovery(email: self.codeEmail) }
+            self.resendAfter = Date().addingTimeInterval(60)
+        }
+    }
+    func startConfirmation(_ email: String) async {
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        await perform {
+            try await $0.resendConfirmation(email: address)
+            self.beginCode(.signup, email: address)
         }
     }
     func signOut() async {
@@ -94,8 +138,10 @@ final class AuthenticationViewModel: ObservableObject {
         }
     }
     func requestRecovery(_ email: String) async {
-        await perform(success: "If the account is eligible, a recovery email will be sent.") {
-            try await $0.requestRecovery(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        await perform {
+            try await $0.requestRecovery(email: address)
+            self.beginCode(.recovery, email: address)
         }
     }
     func updatePassword(_ password: String) async {
@@ -106,6 +152,21 @@ final class AuthenticationViewModel: ObservableObject {
         busy = true; message = ""
         defer { busy = false }
         do { try await action(service); message = success }
-        catch { message = "The account operation could not be completed. Check your details and connection, then retry." }
+        catch {
+            let detail = String(describing: error).lowercased()
+            if detail.contains("email_not_confirmed") || detail.contains("email not confirmed") {
+                message = "Verify your email first. Use Resend verification code below."
+            } else if detail.contains("otp_expired") || detail.contains("expired") || detail.contains("invalid otp") {
+                message = "The code is invalid or expired. Request a new code."
+            } else if detail.contains("rate_limit") || detail.contains("rate limit") || detail.contains("429") {
+                message = "Too many attempts. Wait before requesting another code."
+            } else if detail.contains("invalid_credentials") || detail.contains("invalid login credentials") {
+                message = "Incorrect email or password."
+            } else if error is URLError {
+                message = "Network request failed. Check your connection and retry."
+            } else {
+                message = "The account operation could not be completed. Please retry or contact support."
+            }
+        }
     }
 }
