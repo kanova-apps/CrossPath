@@ -24,7 +24,8 @@ final class LocalNetworkSecureProfileExchange {
     func exchange(localID: UUID, peerID: UUID, initiator: Bool, connectionAlreadyStarted: Bool = false,
                   firstContactKey: Data? = nil,
                   allowed: @escaping @MainActor () -> Bool,
-                  sharedProfile: @escaping @MainActor () -> UserProfile?) async throws -> UserProfile {
+                  sharedProfile: @escaping @MainActor () -> UserProfile?,
+                  chatExchange: (@MainActor (SecureSession) async throws -> Void)? = nil) async throws -> UserProfile {
         guard !used else { throw Failure.alreadyUsed }
         used = true
         defer { cancel() }
@@ -73,11 +74,14 @@ final class LocalNetworkSecureProfileExchange {
             }
             if initiator {
                 try await send(localPacket())
-                return try decode(await receive())
+                let remote = try decode(await receive())
+                if let chatExchange { try? await chatExchange(session) }
+                return remote
             } else {
                 let remote = try decode(await receive())
                 try await send(localPacket())
                 guard !cancelled, allowed() else { throw Failure.unavailable }
+                if let chatExchange { try? await chatExchange(session) }
                 return remote
             }
         } onCancel: { [weak self] in
@@ -90,7 +94,7 @@ final class LocalNetworkSecureProfileExchange {
         return trust.identity(for: peerID).map { $0.publicKey == key } ?? true
     }
 
-    private func send(_ payload: Data) async throws {
+    func send(_ payload: Data) async throws {
         guard !cancelled, !Task.isCancelled, (1...548).contains(payload.count) else { throw Failure.invalidFrame }
         let n = payload.count
         let frame = Data([UInt8(n >> 8), UInt8(n & 255)]) + payload
@@ -102,7 +106,7 @@ final class LocalNetworkSecureProfileExchange {
         }
     }
 
-    private func receive() async throws -> Data {
+    func receive() async throws -> Data {
         let header = try await readExactly(2)
         let count = header.reduce(0) { ($0 << 8) | Int($1) }
         guard (1...548).contains(count) else { throw Failure.invalidFrame }

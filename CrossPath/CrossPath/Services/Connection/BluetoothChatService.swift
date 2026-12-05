@@ -118,7 +118,7 @@ final class BluetoothChatService {
                     // Persist before submission. An interrupted attempt is retried on restart.
                     try store.updateStatus(.awaitingAcknowledgment, messageID: id)
                     attempts[id, default: 0] += 1
-                    deadlines[id] = now.advanced(by: .seconds(20))
+                    deadlines[id] = now.advanced(by: .seconds(45))
                     changed()
                     try send(entry.message)
                     return // one submission per tick, allowing the BLE queue to drain

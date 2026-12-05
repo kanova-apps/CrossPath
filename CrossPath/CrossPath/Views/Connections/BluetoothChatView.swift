@@ -27,7 +27,7 @@ struct BluetoothChatView: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            Label("Encrypted Bluetooth chat", systemImage: "lock.shield.fill")
+            Label("Encrypted local chat", systemImage: "lock.shield.fill")
                 .font(.caption.weight(.semibold)).foregroundStyle(CrossPathTheme.accent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(CrossPathTheme.accent.opacity(0.10), in: Capsule()).padding(.top, 8)
@@ -42,7 +42,7 @@ struct BluetoothChatView: View {
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             if entries.isEmpty {
-                                Text("Say hello! Messages are delivered when both devices can communicate over Bluetooth.")
+                                Text("Say hello! Messages are delivered when both devices can communicate over Bluetooth or Wi-Fi.")
                                     .font(.subheadline).foregroundStyle(.secondary).padding()
                             }
                             ForEach(entries) { entry in bubble(entry).id(entry.id) }
@@ -86,7 +86,7 @@ struct BluetoothChatView: View {
                     Text("\(draft.utf8.count)/\(BluetoothChatMessage.maximumTextBytes) bytes")
                         .font(.caption2).foregroundStyle(.secondary)
                     if !draft.isEmpty && !validDraft {
-                        Text(ContentModerationService.allows(draft) ? "Message is empty or exceeds the encoded Bluetooth payload limit." : "Please revise your message to follow our community guidelines.").font(.caption2).foregroundStyle(.secondary)
+                        Text(ContentModerationService.allows(draft) ? "Message is empty or exceeds the encoded message payload limit." : "Please revise your message to follow our community guidelines.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }.padding(CrossPathTheme.Spacing.lg)
                     .background(CrossPathTheme.surface)
@@ -149,11 +149,10 @@ struct BluetoothChatView: View {
         }
     }
     private var deliveryStatus: String {
-        if !viewModel.bluetoothDiscoveryEnabled { return "Bluetooth discovery is off. Messages will queue. Wi-Fi discovery does not deliver this chat." }
-        if viewModel.bluetoothState != .poweredOn { return "Bluetooth is unavailable. Messages will queue." }
         if !viewModel.isDiscovering { return "Start discovery on both devices to deliver queued messages." }
-        if !viewModel.isBluetoothChatReady(peer: peer, request: request) { return "Waiting for a secure Bluetooth connection. Messages will queue." }
-        return "Secure Bluetooth peer available · awaiting delivery acknowledgments"
+        if viewModel.isBluetoothChatReady(peer: peer, request: request) { return "Secure Bluetooth peer available" }
+        if viewModel.isWiFiChatReady(peer: peer, request: request) { return "Secure Wi-Fi peer available · delivery may take a moment" }
+        return "Waiting for a secure local connection. Messages will queue."
     }
     private func send() {
         guard authorized, validDraft else { return }

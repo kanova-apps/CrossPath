@@ -35,10 +35,16 @@ final class DiscoveryViewModel: ObservableObject {
                 chatService = BluetoothChatService(localID: profile.id, store: store,
                     connections: { [weak self] in self?.connectionSnapshot.connected ?? [] },
                     authorized: { [weak self] peer, request in self?.chatAuthorized(peer, request) ?? false },
-                    ready: { [weak bluetooth] peer, request in bluetooth?.canSendChat(to: peer, requestID: request) ?? false },
-                    send: { [weak bluetooth] message in
-                        guard let bluetooth else { throw ConnectionTransportError.peerUnavailable }
-                        try bluetooth.sendChat(message)
+                    ready: { [weak self] peer, request in
+                        guard let self else { return false }
+                        return self.isBluetoothChatReady(peer: peer, request: request) || self.isWiFiChatReady(peer: peer, request: request)
+                    },
+                    send: { [weak self, weak bluetooth] message in
+                        guard let self else { throw ConnectionTransportError.peerUnavailable }
+                        if self.isBluetoothChatReady(peer: message.recipientID, request: message.requestID), let bluetooth {
+                            do { try bluetooth.sendChat(message); return } catch { }
+                        }
+                        try self.wifiChatProvider.sendChat(message)
                     }, changed: { [weak self] in self?.chatRevision += 1 },
                     report: { [weak self] error in self?.chatError = error.localizedDescription },
                     incoming: { [weak self] message in
@@ -87,6 +93,9 @@ final class DiscoveryViewModel: ObservableObject {
         bluetoothDiscoveryEnabled && bluetoothState == .poweredOn && isDiscovering &&
         chatAuthorized(peer, request) &&
         (discoveryService as? BluetoothDiscoveryService)?.canSendChat(to: peer, requestID: request) == true
+    }
+    func isWiFiChatReady(peer: UUID, request: UUID) -> Bool {
+        wifiDiscoveryEnabled && isDiscovering && chatAuthorized(peer, request) && wifiChatProvider.canSendChat(to: peer, request: request)
     }
     func sendChatText(_ text: String, peer: UUID, request: UUID) throws {
         guard chatIdentity == profile.id, let chatService else { throw ConnectionTransportError.peerUnavailable }
@@ -482,6 +491,7 @@ final class DiscoveryViewModel: ObservableObject {
             startDiscovery()
         }
     }
+    private let wifiChatProvider: LocalNetworkDiscoveryProvider
     private let discoveryCoordinator: DiscoveryCoordinator
     private let discoveryService: any BluetoothDiscoveryProtocol
 
@@ -533,6 +543,7 @@ final class DiscoveryViewModel: ObservableObject {
         self.discoveryService = bluetoothService
         let blocked = blockedProfileService ?? BlockedProfileService()
         let wifi = LocalNetworkDiscoveryProvider(allowFirstContact: true, allowed: { id in !blocked.isBlocked(id) })
+        self.wifiChatProvider = wifi
         self.discoveryCoordinator = DiscoveryCoordinator(providers: [BluetoothDiscoveryProvider(service: bluetoothService), wifi])
 
         self.profileStore = profileStore ?? ProfileStore()
@@ -556,6 +567,8 @@ final class DiscoveryViewModel: ObservableObject {
             persistDiscoveryPreferences = true
         }
 
+        wifi.chatAuthorized = { [weak self] peer, request in self?.chatAuthorized(peer, request) ?? false }
+        wifi.onChat = { [weak self] peer, message in self?.chatService?.receive(message, peer: peer) }
         if let bluetooth = self.discoveryService as? BluetoothDiscoveryService {
             bluetooth.isChatAuthorized = { [weak self] peer, request in self?.chatAuthorized(peer, request) ?? false }
             bluetooth.onChat = { [weak self] peer, message in self?.chatService?.receive(message, peer: peer) }

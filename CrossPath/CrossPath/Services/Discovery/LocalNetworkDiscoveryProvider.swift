@@ -18,6 +18,21 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
     private var pendingPeers: [UUID: UUID] = [:]
     private let identity = DeviceIdentityService()
     private let allowed: @MainActor (UUID) -> Bool
+    var chatAuthorized: (UUID, UUID) -> Bool = { _, _ in false }
+    var onChat: (UUID, BluetoothChatMessage) -> Void = { _, _ in }
+    private var chatOutbox: [UUID: BluetoothChatMessage] = [:]
+    func canSendChat(to peer: UUID, request: UUID) -> Bool {
+        guard isDiscovering, allowed(peer), chatAuthorized(peer, request),
+              let local = profile?.id, let key = sessionKeys[peer],
+              (try? TrustedPeerStore(localProfileID: local))?.identity(for: peer)?.publicKey == key else { return false }
+        return nearbyUsers.contains { $0.id == peer && Date().timeIntervalSince($0.lastSeen) <= 40 }
+    }
+    func sendChat(_ message: BluetoothChatMessage) throws {
+        guard message.senderID == profile?.id, canSendChat(to: message.recipientID, request: message.requestID),
+              chatOutbox[message.id] != nil || chatOutbox.count < 256 else { throw ConnectionTransportError.peerUnavailable }
+        _ = try message.encode()
+        chatOutbox[message.id] = message
+    }
     private var profile: UserProfile?
     private var listener: NWListener?
     private var browser: NWBrowser?
@@ -86,7 +101,7 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
         refreshTask?.cancel(); refreshTask = nil
         listener?.cancel(); browser?.cancel(); listener = nil; browser = nil
         for (_, job) in jobs { job.0.cancel(); job.1.cancel() }
-        jobs.removeAll(); sessionKeys.removeAll(); pendingKeys.removeAll(); pendingPeers.removeAll(); endpoints.removeAll(); nearbyUsers.removeAll(); profile = nil
+        jobs.removeAll(); chatOutbox.removeAll(); sessionKeys.removeAll(); pendingKeys.removeAll(); pendingPeers.removeAll(); endpoints.removeAll(); nearbyUsers.removeAll(); profile = nil
     }
 
     func updateProfile(_ profile: UserProfile) {
@@ -156,7 +171,28 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
                     allowed: { [weak self] in
                         guard let self else { return false }
                         return self.generation == token && self.jobs[job] != nil && self.allowed(remote.profileID) && self.accepts(remote.profileID, key: key)
-                    }, sharedProfile: { [weak self] in self?.profile })
+                    }, sharedProfile: { [weak self] in self?.profile }, chatExchange: { [weak self, weak exchange] session in
+                        guard let self, let exchange else { return }
+                        // Only previously pinned identities may exchange chat, never first-contact keys.
+                        @MainActor
+                        func trusted() -> Bool {
+                            self.generation == token &&
+                            self.jobs[job] != nil &&
+                            self.allowed(remote.profileID) &&
+                            (try? TrustedPeerStore(localProfileID: local))?
+                                .identity(for: remote.profileID)?.publicKey == key
+                        }
+                        let message = self.chatOutbox.values.first { $0.recipientID == remote.profileID && trusted() && self.chatAuthorized(remote.profileID, $0.requestID) }
+                        let payload = try message.map { try $0.encode() } ?? Data()
+                        try await exchange.send(session.seal(Data([0x43]) + payload))
+                        if let message { self.chatOutbox.removeValue(forKey: message.id) }
+                        let packet = try session.open(await exchange.receive())
+                        guard trusted(), packet.first == 0x43, packet.count > 1 else { return }
+                        let incoming = try BluetoothChatMessage.decode(Data(packet.dropFirst()))
+                        guard incoming.senderID == remote.profileID, incoming.recipientID == local,
+                              self.chatAuthorized(remote.profileID, incoming.requestID) else { return }
+                        self.onChat(remote.profileID, incoming)
+                    })
                 guard self.generation == token, self.jobs[job] != nil, !Task.isCancelled, self.allowed(result.id), self.accepts(result.id, key: key) else { return }
                 if self.allowFirstContact { self.sessionKeys[result.id] = key }
                 let user = NearbyUser(id: result.id, profile: result, rssi: -127, discoverySource: .localNetwork, alternateProximity: .sharedNetwork)
