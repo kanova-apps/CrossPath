@@ -1,312 +1,168 @@
 import SwiftUI
 
 struct CrossPathOnboardingView: View {
-
     let onFinish: () -> Void
-
     @State private var page = 0
-    @State private var movingForward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @Environment(\.accessibilityReduceMotion)
-    private var reduceMotion
-
+    private enum Kind { case discovery, networking, safety, profile }
     private struct Page {
-        let symbol: String
+        let kind: Kind
         let title: String
         let detail: String
+        let note: String
     }
 
     private var pages: [Page] {
-        var items = [
-        Page(
-            symbol: "dot.radiowaves.left.and.right",
-            title: "Discover people. Create opportunities.",
-            detail: "Meet nearby people with shared interests and complementary goals. No manual account registration is required for local networking."
-        ),
-        Page(
-            symbol: "person.2",
-            title: "Make meaningful connections",
-            detail: "Use Bluetooth discovery to find compatible profiles and send connection requests. Accepted connections can exchange private Bluetooth messages when compatible devices are in range."
-        ),
-        Page(
-            symbol: "shield.lefthalf.filled",
-            title: "Your privacy comes first",
-            detail: "Your profile is stored locally and selected information is shared with nearby participants during discovery. You control when discovery starts. Online safety reporting requires internet access and may create a pseudonymous reporting account."
-        ),
-        Page(
-            symbol: "hand.raised.fill",
-            title: "Connect safely",
-            detail: "Respect others and follow our Community Guidelines. Block unwanted contacts or report inappropriate behavior. Reports and related identifiers may be sent to our safety service. Visit the Safety Center for support and personal data controls."
-        ),
-        Page(
-            symbol: "person.crop.circle.badge.plus",
-            title: "Tell people about yourself",
-            detail: "Add your name, interests and networking goals. Review your sharing preferences before starting discovery. Bluetooth access supports nearby networking; camera access is used for QR scanning."
-        )
-        ]
+        var items = [Page(kind: .discovery, title: "Discover people.\nCreate opportunities.", detail: "Meet nearby people with shared interests and complementary goals.", note: "Local networking needs no email account. Accepted connections can exchange Bluetooth messages when compatible devices are in range.")]
         if NetworkingBuildConfiguration.experimentalDiscoveryEnabled {
-            items.insert(Page(symbol: "location.circle", title: "Explore Beta networking", detail: "Optional Wi-Fi discovery uses your local network. Cloud accounts require email registration. Location discovery sends rounded coordinates to the development server only when enabled. Cloud profiles and messages are stored online. Supported devices can use Nearby Interaction and NFC reading. Use test data only."), at: 2)
+            items.append(Page(kind: .networking, title: "Discover your way", detail: "Explore Bluetooth, Wi-Fi and optional location discovery.", note: "Development services require an email account for cloud networking. Location discovery sends rounded coordinates when enabled. Cloud profiles and messages are stored online. Supported devices can use Nearby Interaction and NFC reading. Use test data only."))
+        } else if NetworkingBuildConfiguration.cloudNetworkingEnabled {
+            items.append(Page(kind: .networking, title: "Discover your way", detail: "Find nearby people through Bluetooth, Wi-Fi or optional location discovery.", note: "Online networking requires an email account. Location discovery sends rounded coordinates when enabled. Cloud profiles and messages may be stored online."))
         }
-        else if NetworkingBuildConfiguration.cloudNetworkingEnabled {
-            items.insert(Page(symbol: "location.circle", title: "Discover your way", detail: "Use optional Wi-Fi or location discovery to meet nearby people. Online networking requires an email account. When enabled, location discovery sends rounded coordinates to the server. Cloud profiles and messages may be stored online. You control whether to enable these features."), at: 2)
-        }
+        items.append(Page(kind: .safety, title: "Connect with confidence", detail: "Control your visibility, choose what you share and block or report unwanted contacts.", note: "Your local profile shares selected information during discovery. Safety reports require internet access and may create a pseudonymous account and send report details and identifiers online. Visit the Safety Center for support and data controls."))
+        items.append(Page(kind: .profile, title: "Your next connection\nstarts here", detail: "Create your profile with your interests and networking goals.", note: "Review sharing preferences before discovery. Bluetooth access supports nearby networking; camera access is used for QR scanning."))
         return items
     }
-
-    private var isLastPage: Bool {
-        page == pages.count - 1
-    }
+    private var isLastPage: Bool { page == pages.count - 1 }
 
     var body: some View {
-        VStack(spacing: CrossPathTheme.Spacing.lg) {
-
-            header
-
-            pageContent
-
-            progressIndicator
-
-            navigationButtons
+        VStack(spacing: 12) {
+            HStack {
+                Text("CrossPath").font(.headline)
+                Spacer()
+                Button("Skip", action: onFinish).frame(minWidth: 44, minHeight: 44)
+            }
+            .padding(.horizontal, 24)
+            TabView(selection: $page) {
+                ForEach(pages.indices, id: \.self) { index in
+                    ScrollView {
+                        VStack(spacing: 18) {
+                            illustration(pages[index].kind)
+                            Text(pages[index].title)
+                                .font(.largeTitle.bold())
+                                .accessibilityAddTraits(.isHeader)
+                            Text(pages[index].detail)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                            Text(pages[index].note)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(14)
+                                .frame(maxWidth: .infinity)
+                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        }
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 480)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .scrollIndicators(.hidden)
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            VStack(spacing: 12) {
+                Text("Step \(page + 1) of \(pages.count)")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    ForEach(pages.indices, id: \.self) { index in
+                        Capsule().fill(index == page ? CrossPathTheme.accent : Color.secondary.opacity(0.25))
+                            .frame(width: index == page ? 24 : 8, height: 8)
+                    }
+                }.accessibilityHidden(true)
+                Button {
+                    if isLastPage { onFinish() } else { navigate(to: page + 1) }
+                } label: {
+                    Text(isLastPage ? "Create my profile" : "Continue")
+                }.buttonStyle(CrossPathPrimaryButtonStyle())
+                if page > 0 {
+                    Button("Back") { navigate(to: page - 1) }
+                        .frame(minWidth: 44, minHeight: 44)
+                } else {
+                    Color.clear.frame(height: 44).accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
         }
-        .padding(CrossPathTheme.Spacing.xl)
-        .background(CrossPathTheme.background)
+        .background(CrossPathTheme.background.ignoresSafeArea())
         .tint(CrossPathTheme.accent)
     }
-}
 
-// MARK: - Header
-
-private extension CrossPathOnboardingView {
-
-    var header: some View {
-        HStack {
-            Text("CrossPath")
-                .font(.headline)
-
-            Spacer()
-
-            Button("Skip", action: onFinish)
-                .frame(minWidth: 44, minHeight: 44)
-        }
-    }
-}
-
-// MARK: - Page Content
-
-private extension CrossPathOnboardingView {
-
-    var pageContent: some View {
-        ScrollView {
-            VStack(spacing: CrossPathTheme.Spacing.xl) {
-
-                illustration
-
-                ZStack(alignment: .top) {
-                    onboardingPage(pages[page])
-                        .id(page)
-                        .transition(pageTransition)
-                }
-                .frame(
-                    maxWidth: .infinity,
-                    alignment: .top
-                )
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical)
-        }
-        .scrollIndicators(.hidden)
-        .frame(
-            maxWidth: .infinity,
-            maxHeight: .infinity,
-            alignment: .top
-        )
+    private func navigate(to index: Int) {
+        guard pages.indices.contains(index) else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { page = index }
     }
 
-    private func onboardingPage(_ item: Page) -> some View {
-        VStack(spacing: CrossPathTheme.Spacing.xl) {
-
-            Text(item.title)
-                .font(CrossPathTheme.Typography.screenTitle)
-                .multilineTextAlignment(.center)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(item.detail)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 4)
-    }
-}
-
-// MARK: - Illustration
-
-private extension CrossPathOnboardingView {
-
-    var illustration: some View {
+    private func illustration(_ kind: Kind) -> some View {
         ZStack {
-
-            RoundedRectangle(
-                cornerRadius: CrossPathTheme.Radius.large
-            )
-            .fill(CrossPathTheme.radarBackground)
-
-            Image(systemName: pages[page].symbol)
-                .font(.system(size: 76, weight: .light))
-                .foregroundStyle(
-                    Color(
-                        red: 0.25,
-                        green: 0.90,
-                        blue: 0.83
-                    )
-                )
-                .id(page)
-                .transition(iconTransition)
+            RoundedRectangle(cornerRadius: 24).fill(CrossPathTheme.accent.opacity(0.09))
+            switch kind {
+            case .discovery:
+                ZStack {
+                    ForEach([64.0, 112.0, 160.0], id: \.self) { diameter in
+                        Circle().strokeBorder(CrossPathTheme.accent.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 5])).frame(width: diameter, height: diameter)
+                    }
+                    node("person.fill", size: 56, prominent: true)
+                    node("person.fill", size: 36).offset(x: -66, y: -45)
+                    node("person.fill", size: 36).offset(x: 66, y: -45)
+                    node("person.fill", size: 36).offset(x: 48, y: 61)
+                    node("person.fill", size: 36).offset(x: -48, y: 61)
+                }
+            case .networking:
+                VStack(spacing: 12) {
+                    node("location.fill", size: 64, prominent: true)
+                    HStack(spacing: 22) {
+                        feature("antenna.radiowaves.left.and.right", "Bluetooth")
+                        feature("wifi", "Wi-Fi")
+                        feature("location.circle", "Location")
+                    }
+                }
+            case .safety:
+                ZStack {
+                    Circle().fill(CrossPathTheme.accent.opacity(0.13)).frame(width: 142, height: 142)
+                    Image(systemName: "checkmark.shield.fill").font(.system(size: 86)).foregroundStyle(CrossPathTheme.accent)
+                }
+            case .profile:
+                VStack(spacing: 9) {
+                    node("person.fill", size: 52, prominent: true)
+                    Capsule().fill(CrossPathTheme.accent).frame(width: 76, height: 7)
+                    Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 52, height: 5)
+                    HStack(spacing: 6) {
+                        ForEach(0..<2) { _ in Capsule().fill(CrossPathTheme.accent.opacity(0.16)).frame(width: 36, height: 13) }
+                    }
+                }
+                .padding(16)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                .overlay(alignment: .bottomTrailing) { node("plus", size: 34, prominent: true).offset(x: 12, y: 8) }
+            }
         }
-        .frame(maxWidth: .infinity)
         .frame(height: 184)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: CrossPathTheme.Radius.large
-            )
-        )
         .accessibilityHidden(true)
     }
-}
 
-// MARK: - Transitions
-
-private extension CrossPathOnboardingView {
-
-    var pageTransition: AnyTransition {
-        guard !reduceMotion else {
-            return .identity
-        }
-
-        return .asymmetric(
-            insertion: .opacity.combined(
-                with: .offset(
-                    x: movingForward ? 12 : -12
-                )
-            ),
-            removal: .opacity
-        )
+    private func node(_ symbol: String, size: CGFloat, prominent: Bool = false) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(prominent ? Color.white : CrossPathTheme.accent)
+            .frame(width: size, height: size)
+            .background(prominent ? CrossPathTheme.accent : Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
     }
 
-    var iconTransition: AnyTransition {
-        guard !reduceMotion else {
-            return .identity
-        }
-
-        return .opacity.combined(
-            with: .scale(scale: 0.92)
-        )
-    }
-}
-
-// MARK: - Progress Indicator
-
-private extension CrossPathOnboardingView {
-
-    var progressIndicator: some View {
-        VStack(spacing: CrossPathTheme.Spacing.sm) {
-
-            Text("Step \(page + 1) of \(pages.count)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 6) {
-                ForEach(pages.indices, id: \.self) { index in
-                    Capsule()
-                        .fill(
-                            index == page
-                            ? CrossPathTheme.accent
-                            : Color.secondary.opacity(0.2)
-                        )
-                        .frame(
-                            width: index == page ? 24 : 8,
-                            height: 8
-                        )
-                }
-            }
-            .animation(
-                reduceMotion
-                ? nil
-                : .easeInOut(duration: 0.25),
-                value: page
-            )
-            .accessibilityHidden(true)
+    private func feature(_ symbol: String, _ title: String) -> some View {
+        VStack(spacing: 5) {
+            node(symbol, size: 38)
+            Text(title).font(.caption2).foregroundStyle(.secondary)
         }
     }
 }
-
-// MARK: - Navigation Buttons
-
-private extension CrossPathOnboardingView {
-
-    var navigationButtons: some View {
-        VStack(spacing: CrossPathTheme.Spacing.sm) {
-
-            Button {
-                if isLastPage {
-                    onFinish()
-                } else {
-                    navigate(to: page + 1)
-                }
-            } label: {
-                Text(
-                    isLastPage
-                    ? "Create my profile"
-                    : "Continue"
-                )
-            }
-            .buttonStyle(CrossPathPrimaryButtonStyle())
-
-            Button("Back") {
-                navigate(to: page - 1)
-            }
-            .disabled(page == 0)
-            .frame(minWidth: 44, minHeight: 44)
-        }
-    }
-
-    func navigate(to index: Int) {
-        guard pages.indices.contains(index),
-              index != page else {
-            return
-        }
-
-        movingForward = index > page
-
-        withAnimation(
-            reduceMotion
-            ? nil
-            : .easeInOut(duration: 0.25)
-        ) {
-            page = index
-        }
-    }
-}
-
-// MARK: - Preview
 
 #Preview("Light Mode") {
-    CrossPathOnboardingView {
-        print("Onboarding completed")
-    }
-    .preferredColorScheme(.light)
+    CrossPathOnboardingView { }.preferredColorScheme(.light)
 }
-
 #Preview("Dark Mode") {
-    CrossPathOnboardingView {
-        print("Onboarding completed")
-    }
-    .preferredColorScheme(.dark)
+    CrossPathOnboardingView { }.preferredColorScheme(.dark)
 }
