@@ -5,7 +5,7 @@ struct CrossPathOnboardingView: View {
     @State private var page = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum Kind { case discovery, networking, safety, profile }
+    private enum Kind { case discovery, networking, connections, safety, profile }
     private struct Page {
         let kind: Kind
         let title: String
@@ -20,16 +20,19 @@ struct CrossPathOnboardingView: View {
         } else if NetworkingBuildConfiguration.cloudNetworkingEnabled {
             items.append(Page(kind: .networking, title: "Discover your way", detail: "Find nearby people through Bluetooth, Wi-Fi or optional location discovery.", note: "Online networking requires an email account. Location discovery sends rounded coordinates when enabled. Cloud profiles and messages may be stored online."))
         }
+        items.append(Page(kind: .connections, title: "Build meaningful connections", detail: "Send connection requests and continue the conversation with accepted connections.", note: "Nearby messaging requires a compatible nearby connection. You decide who to connect with."))
         items.append(Page(kind: .safety, title: "Connect with confidence", detail: "Control your visibility, choose what you share and block or report unwanted contacts.", note: "Your local profile shares selected information during discovery. Safety reports require internet access and may create a pseudonymous account and send report details and identifiers online. Visit the Safety Center for support and data controls."))
         items.append(Page(kind: .profile, title: "Your next connection\nstarts here", detail: "Create your profile with your interests and networking goals.", note: "Review sharing preferences before discovery. Bluetooth access supports nearby networking; camera access is used for QR scanning."))
         return items
     }
+    private let navy = Color(red: 11/255, green: 19/255, blue: 36/255)
+    private let teal = Color(red: 121/255, green: 223/255, blue: 211/255)
     private var isLastPage: Bool { page == pages.count - 1 }
 
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("CrossPath").font(.headline)
+                Label("CrossPath", systemImage: "antenna.radiowaves.left.and.right").font(.headline)
                 Spacer()
                 Button("Skip", action: onFinish).frame(minWidth: 44, minHeight: 44)
             }
@@ -76,7 +79,7 @@ struct CrossPathOnboardingView: View {
                 Button {
                     if isLastPage { onFinish() } else { navigate(to: page + 1) }
                 } label: {
-                    Text(isLastPage ? "Create my profile" : "Continue")
+                    Text(isLastPage ? "Get Started" : "Continue")
                 }.buttonStyle(CrossPathPrimaryButtonStyle())
                 if page > 0 {
                     Button("Back") { navigate(to: page - 1) }
@@ -99,12 +102,12 @@ struct CrossPathOnboardingView: View {
 
     private func illustration(_ kind: Kind) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 24).fill(CrossPathTheme.accent.opacity(0.09))
+            RoundedRectangle(cornerRadius: 24).fill(navy)
             switch kind {
             case .discovery:
                 ZStack {
                     ForEach([64.0, 112.0, 160.0], id: \.self) { diameter in
-                        Circle().strokeBorder(CrossPathTheme.accent.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 5])).frame(width: diameter, height: diameter)
+                        Circle().strokeBorder(teal.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 5])).frame(width: diameter, height: diameter)
                     }
                     node("person.fill", size: 56, prominent: true)
                     node("person.fill", size: 36).offset(x: -66, y: -45)
@@ -115,28 +118,34 @@ struct CrossPathOnboardingView: View {
             case .networking:
                 VStack(spacing: 12) {
                     node("location.fill", size: 64, prominent: true)
-                    HStack(spacing: 22) {
+                    HStack(spacing: 12) {
                         feature("antenna.radiowaves.left.and.right", "Bluetooth")
                         feature("wifi", "Wi-Fi")
                         feature("location.circle", "Location")
                     }
                 }
+            case .connections:
+                HStack(spacing: 16) {
+                    node("person.fill", size: 48)
+                    node("bubble.left.and.bubble.right.fill", size: 72, prominent: true)
+                    node("person.fill", size: 48)
+                }
             case .safety:
                 ZStack {
-                    Circle().fill(CrossPathTheme.accent.opacity(0.13)).frame(width: 142, height: 142)
-                    Image(systemName: "checkmark.shield.fill").font(.system(size: 86)).foregroundStyle(CrossPathTheme.accent)
+                    Circle().fill(teal.opacity(0.13)).frame(width: 142, height: 142)
+                    Image(systemName: "checkmark.shield.fill").font(.system(size: 86)).foregroundStyle(teal)
                 }
             case .profile:
                 VStack(spacing: 9) {
                     node("person.fill", size: 52, prominent: true)
-                    Capsule().fill(CrossPathTheme.accent).frame(width: 76, height: 7)
-                    Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 52, height: 5)
+                    Capsule().fill(teal).frame(width: 76, height: 7)
+                    Capsule().fill(Color.white.opacity(0.35)).frame(width: 52, height: 5)
                     HStack(spacing: 6) {
-                        ForEach(0..<2) { _ in Capsule().fill(CrossPathTheme.accent.opacity(0.16)).frame(width: 36, height: 13) }
+                        ForEach(0..<2) { _ in Capsule().fill(teal.opacity(0.16)).frame(width: 36, height: 13) }
                     }
                 }
                 .padding(16)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
                 .overlay(alignment: .bottomTrailing) { node("plus", size: 34, prominent: true).offset(x: 12, y: 8) }
             }
         }
@@ -147,15 +156,15 @@ struct CrossPathOnboardingView: View {
     private func node(_ symbol: String, size: CGFloat, prominent: Bool = false) -> some View {
         Image(systemName: symbol)
             .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(prominent ? Color.white : CrossPathTheme.accent)
+            .foregroundStyle(prominent ? navy : teal)
             .frame(width: size, height: size)
-            .background(prominent ? CrossPathTheme.accent : Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+            .background(prominent ? teal : Color.white.opacity(0.09), in: Circle())
     }
 
     private func feature(_ symbol: String, _ title: String) -> some View {
         VStack(spacing: 5) {
             node(symbol, size: 38)
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(title).font(.caption2).foregroundStyle(Color.white.opacity(0.85))
         }
     }
 }

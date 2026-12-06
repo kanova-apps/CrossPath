@@ -4,7 +4,8 @@ struct LegalAcceptanceView: View {
     let onAccept: () -> Void
 
     @State private var agreed = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private let navy = Color(red: 11/255, green: 19/255, blue: 36/255)
+    private let teal = Color(red: 121/255, green: 223/255, blue: 211/255)
 
     var body: some View {
         NavigationStack {
@@ -16,19 +17,13 @@ struct LegalAcceptanceView: View {
                 }
                 informationSection
                 policiesSection
-                if dynamicTypeSize.isAccessibilitySize {
-                    Section { acceptanceContent }
-                }
+                Section { acceptanceContent }
             }
             .formStyle(.grouped)
             .listSectionSpacing(12)
             .contentMargins(.top, 8, for: .scrollContent)
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !dynamicTypeSize.isAccessibilitySize {
-                    acceptanceSection
-                }
-            }
+
         }
     }
 }
@@ -39,27 +34,31 @@ private extension LegalAcceptanceView {
         VStack(spacing: 8) {
             Image(systemName: "shield.checkered")
                 .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(teal)
                 .frame(width: 60, height: 60)
-                .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
+                .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
                 .accessibilityHidden(true)
             Text("Welcome to CrossPath")
                 .font(.title2.bold())
+                .foregroundStyle(Color.white)
                 .accessibilityAddTraits(.isHeader)
             Text("Meaningful connections. On your terms.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.white.opacity(0.8))
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .padding(18)
+        .background(navy, in: RoundedRectangle(cornerRadius: 22))
     }
 
     var informationSection: some View {
         Section {
             informationRow(
                 title: "Your privacy matters",
-                message: "Control your visibility and what you share. Nearby discovery uses Bluetooth.",
+                message: NetworkingBuildConfiguration.cloudNetworkingEnabled
+                    ? "Control your visibility and what you share. Discover through Bluetooth, Wi-Fi or optional location discovery."
+                    : "Control your visibility and what you share. Nearby discovery uses Bluetooth.",
                 systemImage: "lock.shield"
             )
             informationRow(
@@ -115,16 +114,6 @@ private extension LegalAcceptanceView {
         }
     }
 
-    var acceptanceSection: some View {
-        VStack(spacing: 0) {
-            Divider()
-            acceptanceContent
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-        }
-        .background(Color(uiColor: .systemBackground))
-    }
-
     var acceptanceContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: $agreed) {
@@ -142,6 +131,7 @@ private extension LegalAcceptanceView {
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
+                    .frame(minHeight: 44)
                     .foregroundStyle(agreed ? Color.white : Color.secondary)
                     .background(agreed ? Color.accentColor : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
             }
