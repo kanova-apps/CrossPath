@@ -1,223 +1,163 @@
-//
-//  AvailabilityView.swift
-//  CrossPath
-//
-//  Created by Obyadur Rahman - EXT on 2026-12-01.
-//
-
 import SwiftUI
 
 struct AvailabilityView: View {
-
-    @Environment(\.dismiss)
-    private var dismiss
-
-    @EnvironmentObject
-    private var viewModel: DiscoveryViewModel
-
-    @FocusState
-    private var isMessageFocused: Bool
-
-    @State private var status: AvailabilityStatus = .busy
-
-    @State private var duration: AvailabilityDuration = .oneHour
-
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var viewModel: DiscoveryViewModel
+    @FocusState private var isMessageFocused: Bool
+    @State private var status: AvailabilityStatus = .available
+    @State private var duration: AvailabilityDuration = .indefinite
     @State private var message = ""
-
+    @State private var original: UserAvailability?
+    @State private var originalDuration: AvailabilityDuration = .indefinite
+    @State private var showDiscard = false
     private let maximumMessageLength = 60
+
+    private var trimmedMessage: String {
+        message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var hasChanges: Bool {
+        guard let original else { return false }
+        return status != original.status || trimmedMessage != original.message || duration != originalDuration
+    }
 
     var body: some View {
         Form {
-            statusSection
+            Section {
+                ForEach(AvailabilityStatus.allCases) { item in
+                    Button {
+                        isMessageFocused = false
+                        status = item
+                    } label: {
+                        statusRow(item)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(status == item ? .isSelected : [])
+                }
+            } header: {
+                Text("Your status")
+            } footer: {
+                Text("Let nearby people know how you prefer to connect.")
+            }
 
-            messageSection
+            Section {
+                VStack(alignment: .trailing, spacing: 8) {
+                    TextField("e.g. Open to meeting new people", text: $message, axis: .vertical)
+                        .lineLimit(2...3)
+                        .focused($isMessageFocused)
+                        .onChange(of: message) { _, value in
+                            if value.count > maximumMessageLength {
+                                message = String(value.prefix(maximumMessageLength))
+                            }
+                        }
+                    Text("\(message.count)/\(maximumMessageLength)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("\(message.count) of \(maximumMessageLength) characters")
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("Status message (optional)")
+            }
 
-            durationSection
+            Section {
+                Picker(selection: $duration) {
+                    ForEach(AvailabilityDuration.allCases) { item in
+                        Text(item == .indefinite ? "Until changed" : item.title).tag(item)
+                    }
+                } label: {
+                    Label("Duration", systemImage: "clock")
+                }
+                .pickerStyle(.menu)
+            } header: {
+                Text("Status duration")
+            } footer: {
+                if duration != .indefinite {
+                    Text("Your status becomes Busy when the selected duration expires.")
+                }
+            }
 
-            informationSection
+            Section {
+                Label("Your status is shared only while discovery is active.", systemImage: "lock.shield")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+            }
         }
         .navigationTitle("Availability")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .tabBar)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
-                    dismiss()
+                    if hasChanges { showDiscard = true } else { dismiss() }
                 }
             }
-
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save)
                     .fontWeight(.semibold)
+                    .disabled(!hasChanges)
             }
-
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-
-                Button("Done") {
-                    isMessageFocused = false
-                }
+                Button("Done") { isMessageFocused = false }
             }
         }
-        .onAppear(perform: loadAvailability)
-    }
-
-    // MARK: - Status
-
-    private var statusSection: some View {
-        Section("Current Status") {
-            ForEach(AvailabilityStatus.allCases) { item in
-                Button {
-                    isMessageFocused = false
-                    status = item
-                } label: {
-                    statusRow(item)
-                }
-                .buttonStyle(.plain)
-            }
+        .confirmationDialog("Discard unsaved changes?", isPresented: $showDiscard, titleVisibility: .visible) {
+            Button("Discard changes", role: .destructive) { dismiss() }
+            Button("Keep editing", role: .cancel) {}
         }
+        .interactiveDismissDisabled(hasChanges)
+        .onAppear { if original == nil { loadAvailability() } }
     }
 
-    private func statusRow(
-        _ item: AvailabilityStatus
-    ) -> some View {
+    private func statusRow(_ item: AvailabilityStatus) -> some View {
         HStack(spacing: 12) {
             Image(systemName: item.icon)
-                .font(.title3)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(item.color)
-                .frame(width: 32)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-
-                Text(item.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .frame(width: 38, height: 38)
+                .background(item.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                Text(item.subtitle).font(.footnote).foregroundStyle(.secondary)
             }
-
-            Spacer()
-
-            Image(
-                systemName: status == item
-                    ? "checkmark.circle.fill"
-                    : "circle"
-            )
-            .foregroundStyle(
-                status == item
-                    ? item.color
-                    : Color.secondary
-            )
+            Spacer(minLength: 8)
+            Image(systemName: status == item ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(status == item ? item.color : Color.secondary)
+                .accessibilityHidden(true)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 3)
         .contentShape(Rectangle())
     }
 
-    // MARK: - Message
-
-    private var messageSection: some View {
-        Section("Status Message") {
-            TextField(
-                "What are you looking for?",
-                text: $message,
-                axis: .vertical
-            )
-            .lineLimit(2...4)
-            .focused($isMessageFocused)
-            .onChange(of: message) { _, newValue in
-                message = String(
-                    newValue.prefix(maximumMessageLength)
-                )
-            }
-
-            Text(
-                "\(message.count)/\(maximumMessageLength)"
-            )
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .frame(
-                maxWidth: .infinity,
-                alignment: .trailing
-            )
-        }
-    }
-
-    // MARK: - Duration
-
-    private var durationSection: some View {
-        Section("Available For") {
-            Picker("Duration", selection: $duration) {
-                ForEach(AvailabilityDuration.allCases) { item in
-                    Text(item.title)
-                        .tag(item)
-                }
-            }
-            .pickerStyle(.inline)
-        }
-    }
-
-    // MARK: - Information
-
-    private var informationSection: some View {
-        Section {
-            Label(
-                "Your status is shared only while discovery is active.",
-                systemImage: "shield.checkered"
-            )
-
-            Label(
-                "Your status becomes Busy when the selected duration expires.",
-                systemImage: "clock"
-            )
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-
-    // MARK: - Actions
-
     private func loadAvailability() {
-        let availability =
-            viewModel.profile.currentAvailability
-
+        let availability = viewModel.profile.currentAvailability
         status = availability.effectiveStatus
         message = availability.effectiveMessage
-
-        if let expiresAt = availability.expiresAt,
-           !availability.isExpired {
-
-            let remainingMinutes =
-                expiresAt.timeIntervalSinceNow / 60
-
-            duration = AvailabilityDuration.allCases
-                .filter { $0 != .indefinite }
-                .min {
-                    abs(Double($0.rawValue) - remainingMinutes)
-                    <
-                    abs(Double($1.rawValue) - remainingMinutes)
-                } ?? .oneHour
-
+        if let expiresAt = availability.expiresAt, !availability.isExpired {
+            let remaining = expiresAt.timeIntervalSinceNow / 60
+            duration = AvailabilityDuration.allCases.filter { $0 != .indefinite }.min {
+                abs(Double($0.rawValue) - remaining) < abs(Double($1.rawValue) - remaining)
+            } ?? .oneHour
         } else {
-            duration = .oneHour
+            duration = .indefinite
         }
+        originalDuration = duration
+        original = UserAvailability(status: status, message: trimmedMessage,
+                                    expiresAt: availability.isExpired ? nil : availability.expiresAt)
     }
 
     private func save() {
+        guard hasChanges else { return }
         isMessageFocused = false
-
-        let availability = UserAvailability(
-            status: status,
-            message: message.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            ),
-            expiresAt: duration.expirationDate
-        )
-
-        if viewModel.updateAvailability(availability) {
-
-            dismiss()
-        }
+        // Preserve an existing deadline when editing only the message or status.
+        let expiration = duration == originalDuration ? original?.expiresAt : duration.expirationDate
+        let availability = UserAvailability(status: status, message: trimmedMessage, expiresAt: expiration)
+        if viewModel.updateAvailability(availability) { dismiss() }
     }
 }
-
