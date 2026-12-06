@@ -140,7 +140,8 @@ struct NetworkingOfferingSelectionView: View {
                     isSelected:
                         selectedOfferings.contains(offering),
                     isEnabled:
-                        canSelect(offering)
+                        canSelect(offering),
+                    accent: .indigo
                 ) {
 
                     toggleOffering(offering)

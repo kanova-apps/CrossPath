@@ -17,6 +17,8 @@ struct NetworkingSelectionRow: View {
 
     let isEnabled: Bool
 
+    var accent: Color = .teal
+
     let action: () -> Void
 
     var body: some View {
@@ -27,10 +29,10 @@ struct NetworkingSelectionRow: View {
 
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(accent)
                     .frame(width: 32, height: 32)
                     .background(
-                        Color.teal.opacity(0.1),
+                        accent.opacity(0.1),
                         in: RoundedRectangle(cornerRadius: 8)
                     )
 
@@ -48,7 +50,7 @@ struct NetworkingSelectionRow: View {
                 .font(.title3)
                 .foregroundStyle(
                     isSelected
-                        ? Color.teal
+                        ? accent
                         : Color.secondary
                 )
             }

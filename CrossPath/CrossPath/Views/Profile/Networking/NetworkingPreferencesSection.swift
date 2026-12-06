@@ -54,7 +54,7 @@ struct NetworkingPreferencesSection: View {
                 title: "Looking for",
                 icon: "target",
                 color: .teal,
-                selections: goals.map(\.title),
+                selections: goals.map { (title: $0.title, icon: $0.icon) },
                 maximum:
                     NetworkingSelectionPolicy.maximumGoals,
                 placeholder: "Select your networking goals"
@@ -78,7 +78,7 @@ struct NetworkingPreferencesSection: View {
                 title: "What I offer",
                 icon: "hands.sparkles.fill",
                 color: .indigo,
-                selections: offerings.map(\.title),
+                selections: offerings.map { (title: $0.title, icon: $0.icon) },
                 maximum:
                     NetworkingSelectionPolicy.maximumOfferings,
                 placeholder: "Select what you can offer"
@@ -92,7 +92,7 @@ struct NetworkingPreferencesSection: View {
         title: String,
         icon: String,
         color: Color,
-        selections: [String],
+        selections: [(title: String, icon: String)],
         maximum: Int,
         placeholder: String
     ) -> some View {
@@ -140,31 +140,20 @@ struct NetworkingPreferencesSection: View {
     // MARK: - Selection Summary
 
     private func selectionSummary(
-        _ selections: [String],
+        _ selections: [(title: String, icon: String)],
         color: Color
     ) -> some View {
 
-        VStack(
-            alignment: .leading,
-            spacing: 6
-        ) {
-
-            ForEach(
-                selections,
-                id: \.self
-            ) { selection in
-
-                HStack(spacing: 6) {
-
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                ForEach(selections.indices, id: \.self) { index in
+                    Label(selections[index].title, systemImage: selections[index].icon)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(color)
-
-                    Text(selection)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
         }
     }
 }

@@ -44,15 +44,7 @@ struct NetworkingProfileSection: View {
 
         Section {
 
-            ForEach(goals) { goal in
-
-                preferenceRow(
-                    title: goal.title,
-                    category: goal.category.title,
-                    icon: goal.icon,
-                    color: .teal
-                )
-            }
+            tags(goals.map { (title: $0.title, icon: $0.icon) }, color: .teal)
 
         } header: {
 
@@ -69,15 +61,7 @@ struct NetworkingProfileSection: View {
 
         Section {
 
-            ForEach(offerings) { offering in
-
-                preferenceRow(
-                    title: offering.title,
-                    category: offering.category.title,
-                    icon: offering.icon,
-                    color: .indigo
-                )
-            }
+            tags(offerings.map { (title: $0.title, icon: $0.icon) }, color: .indigo)
 
         } header: {
 
@@ -96,37 +80,18 @@ struct NetworkingProfileSection: View {
 
     // MARK: - Preference Row
 
-    private func preferenceRow(
-        title: String,
-        category: String,
-        icon: String,
-        color: Color
-    ) -> some View {
-
-        HStack(spacing: 12) {
-
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(color)
-                .frame(width: 36, height: 36)
-                .background(
-                    color.opacity(0.1),
-                    in: RoundedRectangle(cornerRadius: 8)
-                )
-
-            VStack(alignment: .leading, spacing: 4) {
-
-                Text(title)
+    private func tags(_ items: [(title: String, icon: String)], color: Color) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+            ForEach(items.indices, id: \.self) { index in
+                Label(items[index].title, systemImage: items[index].icon)
                     .font(.subheadline.weight(.medium))
-
-                Text(category)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            Spacer()
         }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, 4)
     }
 }
