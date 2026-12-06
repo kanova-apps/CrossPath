@@ -43,6 +43,7 @@ struct UnifiedDiscoveryPanel: View {
     var showRadar: Bool = false
     @EnvironmentObject private var viewModel: DiscoveryViewModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var location = GeographicLocation()
     @Binding var enabled: Bool
     @State private var worker: Task<Void, Never>?
@@ -87,35 +88,31 @@ struct UnifiedDiscoveryPanel: View {
             TimelineView(.periodic(from: .now, by: enabled ? 5 : 60)) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     let results = entries
-                    Text("\(results.count) matching profiles").font(.caption).foregroundStyle(.secondary)
                     if showRadar {
-                        unifiedRadar(results.filter { $0.source != "GPS" })
+                        let localResults = results.filter { $0.source != "GPS" }
+                        unifiedRadar(localResults)
+                    } else if results.isEmpty {
+                        emptyResults
                     } else {
-                    ForEach(results) { entry in
-                        VStack(alignment: .leading) {
-                            HStack { Text(entry.name).font(.headline); Spacer(); Text(entry.source).font(.caption) }
-                            Text(entry.profession).font(.subheadline)
-                            Text("Interest overlap: \(entry.score)%").font(.caption)
+                        Text(results.count == 1 ? "1 matching profile" : "\(results.count) matching profiles")
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(results) { entry in
                             if case let .local(id) = entry.id {
-                                Button("View profile") {
+                                Button {
                                     selectedLocalUser = viewModel.filteredUsers.first { $0.profile.id == id }
-                                }
+                                } label: { resultRow(entry) }
+                                .buttonStyle(.plain)
+                            } else if case let .cloud(id) = entry.id,
+                                      let profile = rows.first(where: { $0.user_id == id }) {
+                                NavigationLink { CloudConnectionsView(peer: profile) } label: { resultRow(entry) }
+                                    .buttonStyle(.plain)
+                                Button("Block cloud account", role: .destructive) { blockCloud(id) }
+                                    .disabled(sessionAccount == nil || pendingBlocks.contains(id))
+                                    .font(.caption)
                             }
-                            if case let .cloud(id) = entry.id {
-                                if let profile = rows.first(where: { $0.user_id == id }) {
-                                    NavigationLink("View profile & connect") {
-                                        CloudConnectionsView(peer: profile)
-                                    }
-                                }
-                                Button("Block cloud account", role: .destructive) {
-                                    blockCloud(id)
-                                }.disabled(sessionAccount == nil || pendingBlocks.contains(id))
-                            }
+                            if entry.id != results.last?.id { Divider() }
                         }
-                        Divider()
                     }
-                    }
-                    if results.isEmpty { Text("No matching profiles").foregroundStyle(.secondary) }
                 }
             }
             }
@@ -137,16 +134,77 @@ struct UnifiedDiscoveryPanel: View {
         .onChange(of: authentication.signedIn) { _, _ in enabled = false; viewModel.stopDiscovery(); stop() }
 
     }
+    private let navy = Color(red: 0.05, green: 0.075, blue: 0.14)
+    private let mint = Color(red: 0.47, green: 0.87, blue: 0.83)
+
+    private var emptyResults: some View {
+        let filtered = source != "All" || minimum > 0 || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.hasActiveFilters
+        return ContentUnavailableView(
+            viewModel.isDiscovering ? (filtered ? "No matching profiles" : "Looking for people") : (viewModel.isStartingDiscovery ? "Starting discovery" : viewModel.discoveryPaused ? "Discovery paused" : "Ready to discover"),
+            systemImage: filtered && viewModel.isDiscovering ? "line.3.horizontal.decrease.circle" : "scope",
+            description: Text(viewModel.isDiscovering ? (filtered ? "Try adjusting your discovery filters." : "New matches will appear here automatically.") : "Use the discovery controls above to manage your session.")
+        )
+        .frame(maxWidth: .infinity)
+    }
+
+    private func resultRow(_ entry: UnifiedDiscoveryEntry) -> some View {
+        HStack(spacing: 10) {
+            Text(entry.name.split(separator: " ").prefix(2).compactMap { $0.first }.map(String.init).joined().uppercased())
+                .font(.headline).foregroundStyle(mint)
+                .frame(width: 44, height: 44).background(navy, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.name).font(.headline).foregroundStyle(.primary)
+                if !entry.profession.isEmpty { Text(entry.profession).font(.subheadline).foregroundStyle(.secondary) }
+                Label(entry.source == "GPS" ? "Location" : entry.source, systemImage: entry.source == "GPS" ? "location.fill" : entry.source == "Wi-Fi" ? "wifi" : "antenna.radiowaves.left.and.right")
+                    .font(.caption).foregroundStyle(CrossPathTheme.accent)
+            }
+            Spacer(minLength: 4)
+            VStack(spacing: 3) {
+                ZStack {
+                    Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 3)
+                    Circle().trim(from: 0, to: CGFloat(max(0, min(100, entry.score))) / 100)
+                        .stroke(Color.secondary, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Text("\(entry.score)%").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }.frame(width: 46, height: 46)
+                Text("Overlap").font(.caption2).foregroundStyle(.secondary)
+            }.accessibilityLabel("Interest overlap \(entry.score) percent")
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+    }
+
     private func unifiedRadar(_ results: [UnifiedDiscoveryEntry]) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
+            Text(results.count == 1 ? "1 local profile" : "\(results.count) local profiles").font(.caption).foregroundStyle(mint)
             GeometryReader { geometry in
                 let size = min(geometry.size.width, geometry.size.height)
                 ZStack {
                     ForEach(1...3, id: \.self) { ring in
-                        Circle().stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                        Circle().stroke(mint.opacity(0.35), lineWidth: 1)
                             .frame(width: size * CGFloat(ring) / 3, height: size * CGFloat(ring) / 3)
                     }
-                    Image(systemName: "location.circle.fill").foregroundStyle(.teal)
+                    if viewModel.isDiscovering && scenePhase == .active && !reduceMotion {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                            let phase = context.date.timeIntervalSinceReferenceDate
+                                .truncatingRemainder(dividingBy: 4)
+                            Circle()
+                                .fill(AngularGradient(
+                                    gradient: Gradient(stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: .clear, location: 0.75),
+                                        .init(color: mint.opacity(0.32), location: 1)
+                                    ]),
+                                    center: .center
+                                ))
+                                .rotationEffect(.degrees(phase * 90))
+                        }
+                        .frame(width: size, height: size)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                    Image(systemName: "location.circle.fill").foregroundStyle(mint)
                     ForEach(Array(results.prefix(8).enumerated()), id: \.element.id) { index, entry in
                         let angle = Double(index) * 2 * Double.pi / Double(max(1, min(results.count, 8))) - Double.pi / 2
                         radarMarker(entry)
@@ -165,6 +223,9 @@ struct UnifiedDiscoveryPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .padding(10)
+        .environment(\.colorScheme, .dark)
+        .background(navy, in: RoundedRectangle(cornerRadius: 16))
     }
 
     @ViewBuilder private func radarMarker(_ entry: UnifiedDiscoveryEntry) -> some View {
@@ -182,12 +243,12 @@ struct UnifiedDiscoveryPanel: View {
     private func markerLabel(_ entry: UnifiedDiscoveryEntry) -> some View {
         VStack(spacing: 2) {
             Image(systemName: entry.source == "GPS" ? "location.circle.fill" : entry.source == "Wi-Fi" ? "wifi.circle.fill" : "person.crop.circle.fill")
-                .font(.title2).foregroundStyle(Color.teal)
+                .font(.title2).foregroundStyle(mint)
             Text(entry.name).font(.caption2).lineLimit(1).frame(maxWidth: 72)
             Text(entry.source).font(.caption2).foregroundStyle(.secondary)
         }
         .padding(4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .background(Color(red: 0.12, green: 0.21, blue: 0.27), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityLabel("\(entry.name), \(entry.source)")
     }
 

@@ -124,6 +124,7 @@ struct EncountersView: View {
 
                     statisticsView
                         .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
             }
 
@@ -213,37 +214,39 @@ struct EncountersView: View {
 
     private var statisticsView: some View {
 
-        CrossPathCard {
-            HStack(spacing: 0) {
+        HStack(spacing: 0) {
 
                 statisticItem(
                     value: viewModel.totalEncounteredPeople,
                     title: "People met",
                     icon: "person.2.fill",
-                    color: CrossPathTheme.accent
+                    color: brandTeal
                 )
 
-                Divider()
+                Divider().overlay(Color.white.opacity(0.15))
 
                 statisticItem(
                     value: viewModel.todayEncounterCount,
                     title: "Today",
                     icon: "calendar",
-                    color: .blue
+                    color: brandTeal
                 )
 
-                Divider()
+                Divider().overlay(Color.white.opacity(0.15))
 
                 statisticItem(
                     value: viewModel.strongEncounterCount,
                     title: "Strong matches",
                     icon: "sparkles",
-                    color: .green
+                    color: brandTeal
                 )
             }
-            .padding(.vertical, 8)
-        }
+            .padding(.vertical, 16)
+            .padding(.horizontal, 8)
+            .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
     }
+
+    private var brandTeal: Color { Color(red: 0.25, green: 0.90, blue: 0.83) }
 
     private func statisticItem(
         value: Int,
@@ -252,7 +255,7 @@ struct EncountersView: View {
         color: Color
     ) -> some View {
 
-        VStack(spacing: 8) {
+        VStack(spacing: 5) {
 
             Image(systemName: icon)
                 .font(.title3)
@@ -261,11 +264,11 @@ struct EncountersView: View {
             Text("\(value)")
                 .font(.title2.bold())
                 .monospacedDigit()
-                .foregroundStyle(color)
+                .foregroundStyle(.white)
 
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.white.opacity(0.8))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)

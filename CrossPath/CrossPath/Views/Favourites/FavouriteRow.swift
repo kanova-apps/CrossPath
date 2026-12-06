@@ -37,7 +37,7 @@ struct FavouriteRow: View {
 
             matchScoreView
         }
-        .padding(.vertical, CrossPathTheme.Spacing.md)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
     }
 
@@ -52,7 +52,7 @@ struct FavouriteRow: View {
         )
         .font(.headline)
         .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
-        .frame(width: 52, height: 52)
+        .frame(width: 44, height: 44)
         .background(
 
             CrossPathTheme.radarBackground,
@@ -65,7 +65,7 @@ struct FavouriteRow: View {
 
     private var profileInformation: some View {
 
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 3) {
 
             nameView
 
@@ -136,14 +136,23 @@ struct FavouriteRow: View {
 
         if !profile.interests.isEmpty {
 
-            Text(
-                profile.interests
-                    .prefix(3)
-                    .joined(separator: " · ")
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(Array(profile.interests.prefix(3).enumerated()), id: \.offset) { item in
+                        Text(item.element)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .foregroundStyle(CrossPathTheme.accent)
+                            .background(CrossPathTheme.accent.opacity(0.10), in: Capsule())
+                    }
+                }
+                Text(profile.interests.prefix(3).joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
     }
 
@@ -151,21 +160,23 @@ struct FavouriteRow: View {
 
     private var matchScoreView: some View {
 
-        VStack(spacing: 4) {
-
-            Text("\(favourite.matchScore)%")
-                .font(.title3.bold())
-                .foregroundStyle(matchColor)
-                .monospacedDigit()
-                .contentTransition(.identity)
-
+        VStack(spacing: 2) {
+            ZStack {
+                Circle().stroke(matchColor.opacity(0.15), lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(100, max(0, favourite.matchScore))) / 100)
+                    .stroke(matchColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(favourite.matchScore)%")
+                    .font(.caption.bold())
+                    .foregroundStyle(matchColor)
+                    .monospacedDigit()
+            }
+            .frame(width: 48, height: 48)
             Text("Match")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
-        .frame(minWidth: 52)
-        .padding(CrossPathTheme.Spacing.sm)
-        .background(matchColor.opacity(0.09), in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.small))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(favourite.matchScore) percent match"

@@ -39,7 +39,7 @@ struct DiscoveryView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: CrossPathTheme.Spacing.lg) {
+            VStack(spacing: 12) {
 
                 NavigationLink {
                     EventModeView().environmentObject(viewModel)
@@ -55,7 +55,8 @@ struct DiscoveryView: View {
 
                 #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
                 UnifiedDiscoveryPanel(showResults: displayMode == .list, showRadar: displayMode == .radar, enabled: $viewModel.gpsDiscoveryEnabled, radius: $gpsRadius, query: $resultQuery, source: $resultSource, minimum: $minimumOverlap, busy: $gpsBusy)
-                    .padding(14)
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
                     .background(CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 #endif
 
@@ -371,30 +372,29 @@ struct DiscoveryView: View {
                 transaction.disablesAnimations = true
             }
 
-            discoveryActionButton
-
-            Button { showFilters = true } label: {
-                Label("Discovery settings", systemImage: "slider.horizontal.3")
-                    .font(.subheadline)
+            HStack(spacing: 8) {
+                discoveryActionButton
+                Button { showFilters = true } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.headline)
+                        .foregroundStyle(Color(red: 0.47, green: 0.87, blue: 0.83))
+                        .frame(width: 48, height: 48)
+                        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Discovery settings")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(CrossPathTheme.accent)
-
-            Text(
-                viewModel.isDiscovering
-                    ? "Discovery session running. Availability depends on enabled methods."
-                    : viewModel.isStartingDiscovery
-                        ? "Preparing discovery..."
-                        : viewModel.discoveryPaused ? "Discovery paused." : "Your profile is currently hidden."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
+            if !viewModel.isDiscovering {
+                Text(viewModel.isStartingDiscovery ? "Preparing discovery…" : viewModel.discoveryPaused ? "Discovery paused." : "Your profile is currently hidden.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+            }
         }
-        .padding(14)
-        .background(
-            CrossPathTheme.surface
-        )
+        .padding(12)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .background(Color(red: 0.05, green: 0.075, blue: 0.14))
         .clipShape(
             RoundedRectangle(cornerRadius: 18)
         )
@@ -482,8 +482,8 @@ struct DiscoveryView: View {
             .font(.headline)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .frame(minHeight: 50)
+            .padding(.vertical, 10)
+            .frame(minHeight: 48)
             .background(
                 isActive ? Color(red: 0.70, green: 0.12, blue: 0.18) : Color(red: 0, green: 0.38, blue: 0.35)
             )
@@ -747,15 +747,9 @@ struct DiscoveryView: View {
                 : user.profile.initials
         )
         .font(.headline)
-        .foregroundStyle(.white)
-        .frame(width: 54, height: 54)
-        .background(
-            LinearGradient(
-                colors: [.teal, .blue],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        .foregroundStyle(Color(red: 0.47, green: 0.87, blue: 0.83))
+        .frame(width: 46, height: 46)
+        .background(Color(red: 0.05, green: 0.075, blue: 0.14))
         .clipShape(Circle())
     }
 

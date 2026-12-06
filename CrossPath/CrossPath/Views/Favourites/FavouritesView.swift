@@ -221,6 +221,7 @@ struct FavouritesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(12)
         .tint(CrossPathTheme.accent)
         .transaction { transaction in
 
@@ -298,15 +299,14 @@ struct FavouritesView: View {
 
     private var statisticsView: some View {
 
-        CrossPathCard {
-            HStack(spacing: 14) {
+        HStack(spacing: 14) {
 
                 Image(systemName: "heart.fill")
                     .font(.title2)
                     .foregroundStyle(.red)
                     .frame(width: 52, height: 52)
                     .background(
-                        Color.red.opacity(0.1),
+                        Color.white.opacity(0.10),
                         in: Circle()
                     )
 
@@ -314,16 +314,17 @@ struct FavouritesView: View {
 
                     Text(savedProfileTitle)
                         .font(.headline)
+                        .foregroundStyle(.white)
 
                     Text("Keep track of interesting people.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.8))
                 }
 
                 Spacer()
             }
-            .padding(.vertical, 8)
-        }
+            .padding(14)
+            .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
     }
 
     private var savedProfileTitle: String {

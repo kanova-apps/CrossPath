@@ -3,6 +3,8 @@ import SwiftUI
 struct ConnectionsView: View {
     @EnvironmentObject private var cloudActivity: CloudActivityStore
     @EnvironmentObject private var viewModel: DiscoveryViewModel
+    private enum Segment: String, CaseIterable { case chats = "Chats", requests = "Requests", people = "People" }
+    @State private var segment: Segment = .chats
     private enum Category: String, CaseIterable, Identifiable {
         case incoming = "Incoming", sent = "Sent", connected = "Connected", history = "History", chats = "Chats"
         var id: Self { self }
@@ -32,32 +34,34 @@ struct ConnectionsView: View {
             }
             
             Section {
-                ForEach(Category.allCases) { category in
-                    NavigationLink {
-                        categoryView(category)
-                    } label: {
-                        HStack {
-                            Label(
-                                category.rawValue,
-                                systemImage: category.icon
-                            )
-
-                            Spacer()
-
-                            if category == .incoming &&
-                                !snapshot.incoming.isEmpty {
-                                Text("\(snapshot.incoming.count)")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                Picker("Connections", selection: $segment) {
+                    ForEach(Segment.allCases, id: \.self) { item in
+                        Text(item.rawValue).tag(item)
                     }
                 }
-            } header: {
-                Text("Nearby · Bluetooth")
-            } footer: {
-                Text("Nearby messaging requires compatible devices within Bluetooth range.")
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            
+            Section {
+                switch segment {
+                case .chats:
+                    chatRows
+                case .requests:
+                    categoryLink(.incoming)
+                    categoryLink(.sent)
+                case .people:
+                    categoryLink(.connected)
+                    categoryLink(.history)
+                }
+            } header: {
+                Text(segment == .chats ? "Nearby chats" : segment.rawValue)
+            } footer: {
+                if segment == .chats {
+                    Text("Nearby messaging requires a compatible nearby connection.")
+                }
+            }
+
             if let error = viewModel.connectionSetupError {
                 Section { Text(error).foregroundStyle(.red)
                     Button("Retry setup") { viewModel.configureConnections() }
@@ -65,6 +69,56 @@ struct ConnectionsView: View {
             }
         }.listStyle(.insetGrouped).navigationTitle("Connections").tint(CrossPathTheme.accent)
     }
+    private func categoryLink(_ category: Category) -> some View {
+        NavigationLink { categoryView(category) } label: {
+            HStack {
+                Label(category.rawValue, systemImage: category.icon)
+                Spacer()
+                if category == .incoming && !viewModel.connectionSnapshot.incoming.isEmpty {
+                    Text("\(viewModel.connectionSnapshot.incoming.count)")
+                        .font(.caption.bold()).foregroundStyle(CrossPathTheme.accent)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var chatRows: some View {
+        let connections = viewModel.connectionSnapshot.connected
+        if connections.isEmpty {
+            Text("Connect with someone to start chatting.").foregroundStyle(.secondary)
+        }
+        ForEach(connections) { connection in
+            NavigationLink { BluetoothChatView(connection: connection) } label: {
+                HStack(spacing: 12) {
+                    Text(connection.profile.initials)
+                        .font(.headline)
+                        .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
+                        .frame(width: 48, height: 48)
+                        .background(CrossPathTheme.radarBackground, in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(connection.profile.name).font(.headline)
+                        if let last = viewModel.chatEntries(peer: connection.remoteProfileID, request: connection.requestID).last {
+                            Text(ContentModerationService.displayText(last.message.text ?? ""))
+                                .lineLimit(1).font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            Text("Start a conversation").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    let unread = viewModel.unreadChatCount(peer: connection.remoteProfileID, request: connection.requestID)
+                    if unread > 0 {
+                        Text("\(unread)").font(.caption.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(CrossPathTheme.accent, in: Capsule())
+                            .accessibilityLabel(Text("\(unread) unread messages"))
+                    }
+                }.padding(.vertical, 4)
+            }
+        }
+    }
+
     private func categoryView(_ tab: Category) -> some View {
         let snapshot = viewModel.connectionSnapshot
         return List {
@@ -91,26 +145,7 @@ struct ConnectionsView: View {
                             .frame(minHeight: 44, alignment: .leading)
                     }
                 }
-            case .chats:
-                if snapshot.connected.isEmpty { Text("Connect with someone to start chatting.").foregroundStyle(.secondary) }
-                ForEach(snapshot.connected) { connection in
-                    NavigationLink {
-                        BluetoothChatView(connection: connection)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ConnectionPersonRow(profile: connection.profile)
-                            let unread = viewModel.unreadChatCount(peer: connection.remoteProfileID, request: connection.requestID)
-                            if unread > 0 { Text("\(unread) unread").font(.caption.bold()).foregroundStyle(CrossPathTheme.accent)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(CrossPathTheme.accent.opacity(0.12), in: Capsule()) }
-                            if let last = viewModel.chatEntries(peer: connection.remoteProfileID, request: connection.requestID).last {
-                                Text(ContentModerationService.displayText(last.message.text ?? "")).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                            } else {
-                                Text("Start a conversation").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
+            case .chats: chatRows
             case .history:
                 if snapshot.history.isEmpty { Text("No request history").foregroundStyle(.secondary) }
                 ForEach(snapshot.history) { request in

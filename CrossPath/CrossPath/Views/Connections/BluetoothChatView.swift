@@ -27,9 +27,9 @@ struct BluetoothChatView: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            Label("Encrypted local chat", systemImage: "lock.shield.fill")
+            Label("Secure Chat", systemImage: "lock.shield.fill")
                 .font(.caption.weight(.semibold)).foregroundStyle(CrossPathTheme.accent)
-                .padding(.horizontal, 12).padding(.vertical, 6)
+                .padding(.horizontal, 12).padding(.vertical, 5)
                 .background(CrossPathTheme.accent.opacity(0.10), in: Capsule()).padding(.top, 8)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 Text(deliveryStatus)
@@ -40,10 +40,16 @@ struct BluetoothChatView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        LazyVStack(spacing: 14) {
                             if entries.isEmpty {
-                                Text("Say hello! Messages are delivered when both devices can communicate over Bluetooth or Wi-Fi.")
-                                    .font(.subheadline).foregroundStyle(.secondary).padding()
+                                VStack(spacing: 8) {
+                                    Image(systemName: "bubble.left.and.bubble.right")
+                                        .font(.largeTitle).foregroundStyle(CrossPathTheme.accent)
+                                    Text("Say hello!").font(.headline)
+                                    Text("Messages are delivered when both devices can communicate over Bluetooth or Wi-Fi.")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                }.frame(maxWidth: .infinity).padding()
                             }
                             ForEach(entries) { entry in bubble(entry).id(entry.id) }
                         }.padding()
@@ -77,14 +83,19 @@ struct BluetoothChatView: View {
                                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }.accessibilityLabel("Share or view contact details")
                         TextField("Message", text: $draft, axis: .vertical)
-                            .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                            .lineLimit(1...4)
+                            .textFieldStyle(.plain)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .background(CrossPathTheme.background, in: RoundedRectangle(cornerRadius: 22))
                         Button(action: send) {
                             Image(systemName: "arrow.up.circle.fill").font(.largeTitle)
                                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }.disabled(!validDraft).accessibilityLabel("Send message")
                     }
-                    Text("\(draft.utf8.count)/\(BluetoothChatMessage.maximumTextBytes) bytes")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    if !draft.isEmpty {
+                        Text("\(draft.utf8.count)/\(BluetoothChatMessage.maximumTextBytes) bytes")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                     if !draft.isEmpty && !validDraft {
                         Text(ContentModerationService.allows(draft) ? "Message is empty or exceeds the encoded message payload limit." : "Please revise your message to follow our community guidelines.").font(.caption2).foregroundStyle(.secondary)
                     }
@@ -150,8 +161,8 @@ struct BluetoothChatView: View {
     }
     private var deliveryStatus: String {
         if !viewModel.isDiscovering { return "Start discovery on both devices to deliver queued messages." }
-        if viewModel.isBluetoothChatReady(peer: peer, request: request) { return "Secure Bluetooth peer available" }
-        if viewModel.isWiFiChatReady(peer: peer, request: request) { return "Secure Wi-Fi peer available · delivery may take a moment" }
+        if viewModel.isBluetoothChatReady(peer: peer, request: request) { return "Connected nearby · Bluetooth" }
+        if viewModel.isWiFiChatReady(peer: peer, request: request) { return "Connected nearby · Wi-Fi" }
         return "Waiting for a secure local connection. Messages will queue."
     }
     private func send() {
@@ -165,12 +176,12 @@ struct BluetoothChatView: View {
     private func bubble(_ entry: BluetoothChatEntry) -> some View {
         let outgoing = entry.message.senderID == connection.localProfileID
         return HStack {
-            if outgoing { Spacer(minLength: 12) }
+            if outgoing { Spacer(minLength: 44) }
             VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
                 Text(ContentModerationService.displayText(entry.message.text ?? ""))
                     .foregroundStyle(outgoing ? Color.white : Color.primary)
                     .padding(12)
-                    .background(outgoing ? Color(red: 0, green: 0.38, blue: 0.35) : CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                    .background(outgoing ? CrossPathTheme.accent : CrossPathTheme.surface, in: RoundedRectangle(cornerRadius: 20))
                     .textSelection(.enabled)
                 Text(entry.message.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption2).foregroundStyle(.secondary)
@@ -186,7 +197,7 @@ struct BluetoothChatView: View {
                     }
                 }
             }
-            if !outgoing { Spacer(minLength: 12) }
+            if !outgoing { Spacer(minLength: 44) }
         }
     }
     private func statusIcon(_ status: BluetoothChatDeliveryStatus) -> String {

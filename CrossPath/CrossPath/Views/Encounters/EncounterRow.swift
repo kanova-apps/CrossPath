@@ -23,7 +23,7 @@ struct EncounterRow: View {
 
             matchScoreView
         }
-        .padding(.vertical, CrossPathTheme.Spacing.md)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
     }
 
@@ -38,7 +38,7 @@ struct EncounterRow: View {
         )
         .font(.headline)
         .foregroundStyle(Color(red: 0.25, green: 0.90, blue: 0.83))
-        .frame(width: 52, height: 52)
+        .frame(width: 44, height: 44)
         .background(
             CrossPathTheme.radarBackground,
             in: Circle()
@@ -50,7 +50,7 @@ struct EncounterRow: View {
 
     private var informationView: some View {
 
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 3) {
 
             Text(encounter.profile.name)
                 .font(.headline)
@@ -65,24 +65,17 @@ struct EncounterRow: View {
                     .lineLimit(1)
             }
 
-            HStack(spacing: 4) {
-
-                Image(systemName: "clock")
-
-                Text(
-                    encounter.lastEncounterAt,
-                    style: .relative
-                )
-
-                Text("ago")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Text(encounter.lastEncounterAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+                    Text("·")
+                    Text(encounter.encounterDescription)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(encounter.lastEncounterAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+                    Text(encounter.encounterDescription)
+                }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            Label(
-                encounter.encounterDescription,
-                systemImage: "repeat"
-            )
             .font(.caption2)
             .foregroundStyle(.secondary)
         }
@@ -92,20 +85,23 @@ struct EncounterRow: View {
 
     private var matchScoreView: some View {
 
-        VStack(spacing: 4) {
-
-            Text("\(encounter.matchScore)%")
-                .font(.headline.bold())
-                .monospacedDigit()
-                .foregroundStyle(matchColor)
-
+        VStack(spacing: 2) {
+            ZStack {
+                Circle().stroke(matchColor.opacity(0.15), lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(100, max(0, encounter.matchScore))) / 100)
+                    .stroke(matchColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(encounter.matchScore)%")
+                    .font(.caption.bold())
+                    .monospacedDigit()
+                    .foregroundStyle(matchColor)
+            }
+            .frame(width: 48, height: 48)
             Text("Match")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
-        .frame(minWidth: 52)
-        .padding(CrossPathTheme.Spacing.sm)
-        .background(matchColor.opacity(0.09), in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.small))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(encounter.matchScore) percent match")
     }

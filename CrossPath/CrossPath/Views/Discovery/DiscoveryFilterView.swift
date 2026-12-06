@@ -44,18 +44,24 @@ struct DiscoveryFilterView: View {
 
     private var providerSection: some View {
         Section {
-            Toggle("Bluetooth discovery", isOn: Binding(get: { viewModel.bluetoothDiscoveryEnabled }, set: { viewModel.setBluetoothDiscoveryEnabled($0) }))
+            Toggle(isOn: Binding(get: { viewModel.bluetoothDiscoveryEnabled }, set: { viewModel.setBluetoothDiscoveryEnabled($0) })) {
+                methodLabel("Bluetooth", subtitle: "Discover nearby devices", icon: "antenna.radiowaves.left.and.right")
+            }
                 .disabled(sessionBusy || viewModel.bluetoothEnablePending)
             if viewModel.bluetoothEnablePending || viewModel.bluetoothState != .poweredOn {
                 Text(viewModel.bluetoothStatus).font(.caption).foregroundStyle(.secondary)
             }
             #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
-            Toggle("Wi-Fi discovery", isOn: $viewModel.wifiDiscoveryEnabled)
+            Toggle(isOn: $viewModel.wifiDiscoveryEnabled) {
+                methodLabel("Wi-Fi", subtitle: "Discover on your local network", icon: "wifi")
+            }
                 .disabled(sessionBusy)
-            Toggle("Location discovery (opt-in)", isOn: Binding(get: { gpsEnabled }, set: { gpsEnabled = $0; locationChoiceMade = true }))
+            Toggle(isOn: Binding(get: { gpsEnabled }, set: { gpsEnabled = $0; locationChoiceMade = true })) {
+                methodLabel("Location (opt-in)", subtitle: "Discover within your selected radius", icon: "location")
+            }
                 .disabled(sessionBusy || gpsBusy || !authentication.configured || !authentication.signedIn || authentication.recovery)
             if gpsEnabled {
-                Picker("GPS radius", selection: $gpsRadius) {
+                Picker("Location radius", selection: $gpsRadius) {
                     ForEach([1, 5, 10, 15, 25], id: \.self) { Text("\($0) km").tag($0) }
                 }.disabled(sessionBusy || gpsBusy)
                 Text("Rounded coordinates are shared during discovery. A cloud account and internet access are required. Local and cloud identities remain separate.")
@@ -67,10 +73,52 @@ struct DiscoveryFilterView: View {
         }
     }
 
+    private var settingsHeader: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.title2)
+                .foregroundStyle(Color(red: 0.47, green: 0.87, blue: 0.83))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Discover your way")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Text("Choose how you find people and refine your results.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.05, green: 0.075, blue: 0.137), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func methodLabel(_ title: String, subtitle: String, icon: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: icon)
+                .foregroundStyle(.teal)
+                .accessibilityHidden(true)
+        }
+    }
+
     // MARK: - Body
 
     var body: some View {
         Form {
+            Section {
+                settingsHeader
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             providerSection
             #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             Section("Nearby results · changes immediately") {
@@ -244,7 +292,7 @@ struct DiscoveryFilterView: View {
                         .tag(Optional(proximity))
                 }
             }
-            .pickerStyle(.inline)
+            .pickerStyle(.menu)
         }
     }
 
@@ -285,7 +333,7 @@ struct DiscoveryFilterView: View {
                     .tag(option)
                 }
             }
-            .pickerStyle(.inline)
+            .pickerStyle(.menu)
         }
     }
 

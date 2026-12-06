@@ -55,39 +55,31 @@ struct NearbyProfileView: View {
 
             profileSection
 
-            availabilitySection
-
             matchSection
+
+            aboutSection
+
+            interestsSection
+
+            availabilitySection
 
             goalAlignmentSection
 
             whyYouMatchSection
 
-            aboutSection
-
             NetworkingProfileSection(
                 profile: profile
             )
 
-            interestsSection
-
             intentsSection
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(12)
+        .contentMargins(.top, 12, for: .scrollContent)
         .tint(CrossPathTheme.accent)
         .navigationTitle("Nearby Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-
-            ToolbarItem(placement: .topBarLeading) {
-
-                FavouriteButton(
-                    isFavourite: isFavourite
-                ) {
-
-                    viewModel.toggleFavourite(currentUser)
-                }
-            }
 
             ToolbarItemGroup(placement: .topBarTrailing) {
 
@@ -112,17 +104,17 @@ struct NearbyProfileView: View {
 
     private var profileSection: some View {
         Section {
-            VStack(spacing: CrossPathTheme.Spacing.lg) {
-                VStack(spacing: CrossPathTheme.Spacing.md) {
+            VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     Text(profile.initials.isEmpty ? "?" : profile.initials)
                         .font(.largeTitle.bold())
                         .foregroundStyle(CrossPathTheme.radarBackground)
-                        .frame(width: 88, height: 88)
+                        .frame(width: 64, height: 64)
                         .background(Color(red: 0.25, green: 0.90, blue: 0.83), in: Circle())
                         .accessibilityHidden(true)
 
                     Text(profile.name)
-                        .font(.title.bold())
+                        .font(.title2.bold())
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
@@ -133,15 +125,30 @@ struct NearbyProfileView: View {
                             .foregroundStyle(.white.opacity(0.8))
                             .multilineTextAlignment(.center)
                     }
+                    HStack(spacing: 6) {
+                        Circle().fill(isNearby ? Color(red: 0.25, green: 0.90, blue: 0.83) : Color.gray)
+                            .frame(width: 7, height: 7)
+                        Text(proximityTitle)
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(.white.opacity(0.9))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(CrossPathTheme.Spacing.xl)
+                .padding(16)
                 .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
 
-                proximityView
-
-                if viewModel.connectionsEnabled {
-                    ConnectionProfileActions(profile: profile)
+                HStack(alignment: .center, spacing: 12) {
+                    if viewModel.connectionsEnabled {
+                        ConnectionProfileActions(profile: profile)
+                            .controlSize(.large)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    FavouriteButton(isFavourite: isFavourite) {
+                        viewModel.toggleFavourite(currentUser)
+                    }
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
 
                 if isNearby, let intelligentMatch, intelligentMatch.hasGoalAlignment {
@@ -149,30 +156,12 @@ struct NearbyProfileView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, CrossPathTheme.Spacing.sm)
+            .padding(.vertical, 4)
             .listRowBackground(Color.clear)
         }
     }
 
     // MARK: - Proximity
-
-    private var proximityView: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(proximityColor)
-                .frame(width: 7, height: 7)
-
-            Text(proximityTitle)
-                .font(.caption.weight(.medium))
-        }
-        .foregroundStyle(proximityColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            proximityColor.opacity(0.1),
-            in: Capsule()
-        )
-    }
 
     private var isNearby: Bool {
 
@@ -186,23 +175,6 @@ struct NearbyProfileView: View {
         isNearby
             ? currentUser.proximityTitle
             : "No longer detected"
-    }
-
-    private var proximityColor: Color {
-        guard isNearby else {
-            return .secondary
-        }
-
-        switch currentUser.proximity {
-        case .immediate:
-            return CrossPathTheme.accent
-
-        case .near:
-            return .blue
-
-        case .far:
-            return .orange
-        }
     }
 
     // MARK: - Availability
@@ -295,15 +267,20 @@ struct NearbyProfileView: View {
     private var interestsSection: some View {
         if !profile.interests.isEmpty {
             Section("Interests") {
-                ForEach(
-                    profile.interests,
-                    id: \.self
-                ) { interest in
-                    Label(
-                        interest,
-                        systemImage: "star"
-                    )
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], alignment: .leading, spacing: 8) {
+                    ForEach(profile.interests, id: \.self) { interest in
+                        Text(interest)
+                            .font(.subheadline.weight(.medium))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(CrossPathTheme.accent)
+                            .background(CrossPathTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                    }
                 }
+                .padding(.vertical, 4)
             }
         }
     }

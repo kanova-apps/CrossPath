@@ -17,7 +17,7 @@ struct DiscoverySessionView: View {
             .periodic(from: .now, by: 1)
         ) { _ in
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
 
                 sessionHeader
 
@@ -28,10 +28,9 @@ struct DiscoverySessionView: View {
                         .tint(sessionColor)
                         .animation(nil, value: session.progress)
 
-                    expirationView
                 }
             }
-            .padding(12)
+            .padding(8)
             .background(
                 sessionColor.opacity(0.08),
                 in: RoundedRectangle(cornerRadius: 12)
@@ -48,13 +47,13 @@ struct DiscoverySessionView: View {
     private var sessionHeader: some View {
 
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { sessionTimer; Spacer(minLength: 8); durationBadge }
-            VStack(alignment: .leading, spacing: 8) { sessionTimer; durationBadge }
+            HStack(spacing: 6) { sessionTimer; Spacer(minLength: 8); VStack(alignment: .trailing, spacing: 3) { durationBadge; expirationView } }
+            VStack(alignment: .leading, spacing: 4) { sessionTimer; durationBadge; expirationView }
         }
     }
 
     private var sessionTimer: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
 
             Image(systemName: "timer")
                 .font(.title2)
@@ -117,7 +116,7 @@ struct DiscoverySessionView: View {
 
                 Image(systemName: "clock")
 
-                Text("Automatically stops at")
+                Text("Ends")
 
                 Text(expiresAt, style: .time)
             }
@@ -131,7 +130,7 @@ struct DiscoverySessionView: View {
     private var sessionColor: Color {
 
         guard let remaining = session.remainingTime else {
-            return .teal
+            return Color(red: 0.47, green: 0.87, blue: 0.83)
         }
 
         switch remaining {
@@ -143,7 +142,7 @@ struct DiscoverySessionView: View {
             return .orange
 
         default:
-            return .teal
+            return Color(red: 0.47, green: 0.87, blue: 0.83)
         }
     }
 }
