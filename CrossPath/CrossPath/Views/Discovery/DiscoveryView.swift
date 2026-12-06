@@ -89,7 +89,6 @@ struct DiscoveryView: View {
         }
         .sensoryFeedback(.selection, trigger: selectedUser?.profile.id) { _, new in new != nil }
         .sensoryFeedback(.selection, trigger: viewModel.isDiscovering)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.isDiscovering)
         .sheet(item: $selectedUser) { user in
             NavigationStack {
                 NearbyProfileView(user: user)
@@ -357,6 +356,7 @@ struct DiscoveryView: View {
                 if let session = viewModel.discoverySession {
 
                     DiscoverySessionView(session: session)
+                        .transition(.opacity)
 
                 } else {
 
@@ -364,13 +364,10 @@ struct DiscoveryView: View {
                         selection: $viewModel.selectedDuration
                     )
                     .disabled(viewModel.isStartingDiscovery)
+                    .transition(.opacity)
                 }
             }
             .frame(minHeight: 0)
-            .transaction { transaction in
-                transaction.animation = nil
-                transaction.disablesAnimations = true
-            }
 
             HStack(spacing: 8) {
                 discoveryActionButton
@@ -389,6 +386,7 @@ struct DiscoveryView: View {
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
                     .multilineTextAlignment(.center)
+                    .transition(.opacity)
             }
         }
         .padding(12)
@@ -398,10 +396,10 @@ struct DiscoveryView: View {
         .clipShape(
             RoundedRectangle(cornerRadius: 18)
         )
-        .transaction { transaction in
-            transaction.animation = nil
-            transaction.disablesAnimations = true
-        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: viewModel.isDiscovering)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: viewModel.isStartingDiscovery)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: viewModel.discoveryPaused)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: viewModel.discoverySession != nil)
     }
     
     private var discoveryStatusView: some View {
@@ -447,12 +445,7 @@ struct DiscoveryView: View {
             viewModel.isStartingDiscovery || viewModel.discoveryPaused
 
         return Button {
-            var transaction = Transaction(animation: nil)
-            transaction.disablesAnimations = true
-
-            withTransaction(transaction) {
-                requestDiscovery()
-            }
+            requestDiscovery()
         } label: {
 
             HStack(spacing: 8) {
@@ -480,6 +473,7 @@ struct DiscoveryView: View {
                 }
             }
             .font(.headline)
+            .contentTransition(.opacity)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)

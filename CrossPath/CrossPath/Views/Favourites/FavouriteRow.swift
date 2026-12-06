@@ -139,21 +139,27 @@ struct FavouriteRow: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
                     ForEach(Array(profile.interests.prefix(3).enumerated()), id: \.offset) { item in
-                        Text(item.element)
-                            .font(.caption2)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .foregroundStyle(CrossPathTheme.accent)
-                            .background(CrossPathTheme.accent.opacity(0.10), in: Capsule())
+                        interestTag(item.element)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
-                Text(profile.interests.prefix(3).joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(profile.interests.prefix(3).enumerated()), id: \.offset) { item in
+                        interestTag(item.element)
+                    }
+                }
             }
         }
+    }
+
+    private func interestTag(_ interest: String) -> some View {
+        Text(interest)
+            .font(.caption2)
+            .lineLimit(2)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .foregroundStyle(CrossPathTheme.accent)
+            .background(CrossPathTheme.accent.opacity(0.10), in: Capsule())
     }
 
     // MARK: - Match Score
