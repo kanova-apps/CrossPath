@@ -14,7 +14,12 @@ struct ProfileView: View {
     @EnvironmentObject private var authentication: AuthenticationViewModel
 
     @State private var interestInput = ""
-    @State private var showSaved = false
+    @State private var lastSavedProfile: UserProfile?
+    @State private var saveTask: Task<Void, Never>?
+    @State private var saveStatus = ""
+    @State private var savedStatusTask: Task<Void, Never>?
+    @State private var cloudTask: Task<Void, Never>?
+    @State private var pendingCloudProfile: UserProfile?
 
     @FocusState private var focusedField: Field?
     
@@ -32,11 +37,6 @@ struct ProfileView: View {
         Form {
             avatarSection
             Section {
-                NavigationLink {
-                    editProfileScreen
-                } label: {
-                    Label("Edit Profile", systemImage: "person.crop.circle")
-                }
                 NavigationLink {
                     AvailabilityView()
                 } label: {
@@ -85,7 +85,6 @@ struct ProfileView: View {
             connectionIntentSection
             networkingPreferencesSection
             bluetoothSharingSection
-            saveSection
             #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
             if authentication.signedIn && !authentication.profileSyncMessage.isEmpty {
                 Section("Cloud profile") { Text(authentication.profileSyncMessage).font(.caption) }
@@ -93,17 +92,39 @@ struct ProfileView: View {
             #endif
         }
         .navigationTitle("Edit Profile")
-        .scrollDismissesKeyboard(.interactively)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .scrollDismissesKeyboard(.immediately)
         .toolbar {
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    saveStatusIndicator
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    saveStatusIndicator
+                }
+            }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { dismissKeyboard() }
             }
         }
-        .alert("Profile Saved", isPresented: $showSaved) {
-            Button("OK", role: .cancel) {}
-        } message: { Text("Your profile has been updated.") }
-        .onDisappear { dismissKeyboard() }
+        .onAppear {
+            if lastSavedProfile == nil { lastSavedProfile = viewModel.profile }
+            savedStatusTask?.cancel()
+            if saveStatus == "Saved" { saveStatus = "" }
+        }
+        .onChange(of: viewModel.profile) { _, _ in scheduleSave() }
+        .onDisappear {
+            dismissKeyboard()
+            saveTask?.cancel()
+            persistChanges()
+            savedStatusTask?.cancel()
+            if saveStatus == "Saved" { saveStatus = "" }
+        }
+
     }
 
     private var networkingScreen: some View {
@@ -168,6 +189,11 @@ struct ProfileView: View {
             ProfileCompletionView(
                 result: viewModel.profileCompletion
             )
+            .padding(16)
+            .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
     
@@ -175,69 +201,118 @@ struct ProfileView: View {
 
     private var avatarSection: some View {
         Section {
-            VStack(spacing: CrossPathTheme.Spacing.md) {
-                Text(viewModel.profile.initials.isEmpty ? "?" : viewModel.profile.initials)
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(CrossPathTheme.radarBackground)
-                    .padding(CrossPathTheme.Spacing.lg)
-                    .frame(minWidth: 80, minHeight: 80)
-                    .background(Color(red: 0.25, green: 0.90, blue: 0.83), in: Circle())
-                    .accessibilityHidden(true)
-                Text(viewModel.profile.name.isEmpty ? "Your profile" : viewModel.profile.name)
-                    .font(.title2.bold())
-                    .foregroundStyle(.white)
-                if !viewModel.profile.profession.isEmpty {
-                    Text(viewModel.profile.profession)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
+            VStack(alignment: .leading, spacing: 14) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { profileAvatar; profileIdentity }
+                    VStack(alignment: .leading, spacing: 10) { profileAvatar; profileIdentity }
                 }
-                Text("Make meaningful connections")
-                    .font(.caption)
+                Divider().overlay(.white.opacity(0.18))
+                HStack {
+                    Text("Profile strength").foregroundStyle(.white.opacity(0.8))
+                    Spacer()
+                    Text("\(viewModel.profileCompletion.score)% complete")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(profileTeal)
+                }
+                .font(.subheadline)
+                ProgressView(value: min(1, max(0, viewModel.profileCompletion.progress)))
+                    .tint(profileTeal)
+                    .accessibilityLabel("Profile strength")
+                    .accessibilityValue("\(viewModel.profileCompletion.score) percent")
+                NavigationLink {
+                    editProfileScreen
+                } label: {
+                    Label("Edit Profile", systemImage: "pencil")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundStyle(CrossPathTheme.radarBackground)
+                        .background(profileTeal, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16)
+            .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    private var profileTeal: Color { Color(red: 0.47, green: 0.87, blue: 0.83) }
+
+    private var profileAvatar: some View {
+        Text(viewModel.profile.initials.isEmpty ? "?" : viewModel.profile.initials)
+            .font(.title2.bold())
+            .foregroundStyle(CrossPathTheme.radarBackground)
+            .frame(minWidth: 64, minHeight: 64)
+            .background(profileTeal, in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    private var profileIdentity: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(viewModel.profile.name.isEmpty ? "Your profile" : viewModel.profile.name)
+                .font(.title2.bold())
+                .foregroundStyle(.white)
+            if !viewModel.profile.profession.isEmpty {
+                Text(viewModel.profile.profession)
+                    .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.8))
             }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(CrossPathTheme.Spacing.xl)
-            .background(CrossPathTheme.radarBackground, in: RoundedRectangle(cornerRadius: CrossPathTheme.Radius.large))
-            .contentShape(Rectangle())
-            .onTapGesture {
-                dismissKeyboard()
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let status = viewModel.profile.currentAvailability.effectiveStatus
+                Label(status.title, systemImage: "circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
             }
-            .listRowBackground(Color.clear)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Personal Information
 
     private var personalInformationSection: some View {
         Section("Personal Information") {
-            TextField(
-                "Display name",
-                text: $viewModel.profile.name
-            )
-            .focused($focusedField, equals: .name)
-            .submitLabel(.next)
-            .onSubmit {
-                focusedField = .profession
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Display name").font(.caption).foregroundStyle(.secondary)
+                TextField(
+                    "Display name",
+                    text: $viewModel.profile.name
+                )
+                .textInputAutocapitalization(.words)
+                .focused($focusedField, equals: .name)
+                .submitLabel(.next)
+                .onSubmit {
+                    focusedField = .profession
+                }
             }
 
-            TextField(
-                "Profession",
-                text: $viewModel.profile.profession
-            )
-            .focused($focusedField, equals: .profession)
-            .submitLabel(.next)
-            .onSubmit {
-                focusedField = .bio
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Profession").font(.caption).foregroundStyle(.secondary)
+                TextField(
+                    "Profession",
+                    text: $viewModel.profile.profession
+                )
+                .textInputAutocapitalization(.words)
+                .focused($focusedField, equals: .profession)
+                .submitLabel(.next)
+                .onSubmit {
+                    focusedField = .bio
+                }
             }
 
-            TextField(
-                "About me",
-                text: $viewModel.profile.bio,
-                axis: .vertical
-            )
-            .lineLimit(3...6)
-            .focused($focusedField, equals: .bio)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("About me").font(.caption).foregroundStyle(.secondary)
+                TextField(
+                    "About me",
+                    text: $viewModel.profile.bio,
+                    axis: .vertical
+                )
+                .textInputAutocapitalization(.sentences)
+                .lineLimit(3...6)
+                .focused($focusedField, equals: .bio)
+            }
         }
     }
     
@@ -271,6 +346,7 @@ struct ProfileView: View {
         Section("Interests") {
             HStack {
                 TextField("Add an interest", text: $interestInput)
+                    .textInputAutocapitalization(.words)
                     .focused($focusedField, equals: .interest)
                     .submitLabel(.done)
                     .onSubmit {
@@ -412,47 +488,71 @@ struct ProfileView: View {
 
     // MARK: - Save Section
 
-    private var saveSection: some View {
-
-        Section {
-
-            Button {
-
-                saveProfile()
-
-            } label: {
-
-                Text("Save Profile")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+    private var saveStatusIndicator: some View {
+        HStack(spacing: 4) {
+            if saveStatus == "Saved" {
+                Image(systemName: "checkmark.circle.fill")
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(CrossPathPrimaryButtonStyle())
-            .disabled(!canSaveProfile)
+            Text(saveStatus)
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(saveStatus == "Saved" ? CrossPathTheme.accent : Color.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .frame(minWidth: 96, alignment: .trailing)
+        .opacity(saveStatus.isEmpty ? 0 : 1)
+        .accessibilityHidden(saveStatus.isEmpty)
+        .accessibilityLabel(saveStatus)
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        guard viewModel.profile != lastSavedProfile else {
+            if saveStatus != "Saved" { saveStatus = "" }
+            return
+        }
+        savedStatusTask?.cancel()
+        saveStatus = "Unsaved"
+        saveTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            guard !Task.isCancelled else { return }
+            saveStatus = "Saving…"
+            persistChanges()
         }
     }
-    
-    private var canSaveProfile: Bool {
 
-        BluetoothProfileCodec()
-            .validate(viewModel.profile) == nil
-    }
-
-    // MARK: - Actions
-
-    private func saveProfile() {
-
-        dismissKeyboard()
-
-        showSaved = viewModel.saveProfile()
+    private func persistChanges() {
+        guard lastSavedProfile != nil, viewModel.profile != lastSavedProfile else { return }
+        guard BluetoothProfileCodec().validate(viewModel.profile) == nil else {
+            saveStatus = "Invalid profile"
+            return
+        }
+        guard viewModel.saveProfile() else { saveStatus = "Unable to save"; return }
+        lastSavedProfile = viewModel.profile
+        saveStatus = "Saved"
+        savedStatusTask?.cancel()
+        savedStatusTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard !Task.isCancelled, saveStatus == "Saved" else { return }
+            saveStatus = ""
+        }
         #if DEBUG || CROSSPATH_BETA || CROSSPATH_PRODUCTION_NETWORKING
-        if showSaved && authentication.profileSyncEnabled {
-            let savedProfile = viewModel.profile
-            Task { await authentication.syncProfile(savedProfile) }
+        if authentication.profileSyncEnabled {
+            pendingCloudProfile = viewModel.profile
+            if cloudTask == nil {
+                cloudTask = Task { @MainActor in
+                    defer { cloudTask = nil }
+                    while let profile = pendingCloudProfile {
+                        pendingCloudProfile = nil
+                        await authentication.syncProfile(profile)
+                    }
+                }
+            }
         }
         #endif
     }
-    
 
     private func addInterest() {
         defer {
@@ -591,9 +691,13 @@ struct ProfileView: View {
 
         } footer: {
 
-            Text(
-                "Your profile must fit within the Bluetooth sharing limit."
-            )
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your profile must fit within the Bluetooth sharing limit.")
+                Text(BluetoothProfileCodec().validate(viewModel.profile) ?? "Valid changes are saved automatically.")
+                if saveStatus == "Unable to save" {
+                    Button("Retry saving") { persistChanges() }
+                }
+            }
         }
     }
 }

@@ -8,8 +8,10 @@ private final class TestConnectionTransport: ConnectionTransportProtocol {
     let subject = PassthroughSubject<ReceivedConnectionMessage, Never>()
     var receivedConnectionMessagePublisher: AnyPublisher<ReceivedConnectionMessage, Never> { subject.eraseToAnyPublisher() }
     var sent: [ConnectionMessage] = []
-    func canSendConnectionMessage(to profileID: UUID) -> Bool { true }
-    func sendConnectionMessage(_ message: ConnectionMessage) async throws { sent.append(message) }
+    var available = true
+    var fails = false
+    func canSendConnectionMessage(to profileID: UUID) -> Bool { available }
+    func sendConnectionMessage(_ message: ConnectionMessage) async throws { if fails { throw ConnectionTransportError.peerUnavailable }; sent.append(message) }
 }
 
 nonisolated final class ConnectionRequestServiceTests: XCTestCase {
@@ -53,5 +55,37 @@ nonisolated final class ConnectionRequestServiceTests: XCTestCase {
         XCTAssertThrowsError(try service.receive(ReceivedConnectionMessage(message: ack, peerProfileID: UUID())))
         XCTAssertEqual(store.state.requests.first?.id, request.id)
         XCTAssertEqual(store.state.requests.first?.status, .sending)
+    }
+}
+
+nonisolated final class LocalConnectionTransportTests: XCTestCase {
+    @MainActor func testWiFiOnlyAndBluetoothFallback() async throws {
+        let bluetooth = TestConnectionTransport(), wifi = TestConnectionTransport()
+        let transport = LocalConnectionTransport(bluetooth: bluetooth, wifi: wifi)
+        let message = ConnectionMessage(requestID: UUID(), type: .request, senderID: UUID(), recipientID: UUID(), expiresAt: Date().addingTimeInterval(3600))
+        bluetooth.available = false
+        XCTAssertTrue(transport.canSendConnectionMessage(to: message.recipientID))
+        try await transport.sendConnectionMessage(message)
+        XCTAssertEqual(wifi.sent, [message])
+        XCTAssertTrue(bluetooth.sent.isEmpty)
+        bluetooth.available = true
+        try await transport.sendConnectionMessage(message)
+        XCTAssertEqual(bluetooth.sent, [message])
+        bluetooth.fails = true
+        try await transport.sendConnectionMessage(message)
+        XCTAssertEqual(wifi.sent, [message, message])
+        bluetooth.available = false; wifi.available = false
+        XCTAssertFalse(transport.canSendConnectionMessage(to: message.recipientID))
+    }
+    @MainActor func testIncomingFromBothTransports() {
+        let bluetooth = TestConnectionTransport(), wifi = TestConnectionTransport()
+        let transport = LocalConnectionTransport(bluetooth: bluetooth, wifi: wifi)
+        let message = ConnectionMessage(requestID: UUID(), type: .accept, senderID: UUID(), recipientID: UUID())
+        let received = ReceivedConnectionMessage(message: message, peerProfileID: message.senderID)
+        var count = 0
+        let subscription = transport.receivedConnectionMessagePublisher.sink { _ in count += 1 }
+        bluetooth.subject.send(received); wifi.subject.send(received)
+        XCTAssertEqual(count, 2)
+        subscription.cancel()
     }
 }

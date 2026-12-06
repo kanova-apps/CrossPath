@@ -13,13 +13,17 @@ struct ProfileCompletionView: View {
 
     @State private var isExpanded = false
 
+    private var progressColor: Color {
+        result.isComplete ? Color(red: 0.47, green: 0.87, blue: 0.83) : Color(red: 1, green: 0.73, blue: 0.35)
+    }
+
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
     // MARK: - Body
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
 
             headerView
 
@@ -30,13 +34,14 @@ struct ProfileCompletionView: View {
                 suggestionsView
             }
         }
-        .padding(.vertical, 8)
+        .foregroundStyle(Color.white)
+        .padding(.vertical, 2)
     }
 
     // MARK: - Header
 
     private var headerView: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
 
             progressRing
 
@@ -50,11 +55,11 @@ struct ProfileCompletionView: View {
                     systemImage: result.level.icon
                 )
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(result.level.color)
+                .foregroundStyle(progressColor)
 
                 Text(result.level.message)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.72))
                     .fixedSize(
                         horizontal: false,
                         vertical: true
@@ -72,7 +77,7 @@ struct ProfileCompletionView: View {
 
             Circle()
                 .stroke(
-                    result.level.color.opacity(0.15),
+                    progressColor.opacity(0.15),
                     lineWidth: 8
                 )
 
@@ -82,7 +87,7 @@ struct ProfileCompletionView: View {
                     to: CGFloat(result.progress)
                 )
                 .stroke(
-                    result.level.color,
+                    progressColor,
                     style: StrokeStyle(
                         lineWidth: 8,
                         lineCap: .round
@@ -95,14 +100,14 @@ struct ProfileCompletionView: View {
                 Text("\(result.score)%")
                     .font(.title2.bold())
                     .monospacedDigit()
-                    .foregroundStyle(result.level.color)
+                    .foregroundStyle(progressColor)
 
                 Text("Complete")
                     .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.72))
             }
         }
-        .frame(width: 86, height: 86)
+        .frame(width: 78, height: 78)
         .animation(
             reduceMotion ? nil : .easeInOut(duration: 0.3),
             value: result.score
@@ -132,12 +137,12 @@ struct ProfileCompletionView: View {
 
                         Text("Improve Your Profile")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.white)
 
                         if let suggestion = result.nextSuggestion {
                             Text(suggestion.suggestion)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.white.opacity(0.72))
                         }
                     }
 
@@ -145,7 +150,7 @@ struct ProfileCompletionView: View {
 
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.72))
                         .rotationEffect(
                             .degrees(isExpanded ? 90 : 0)
                         )
@@ -189,7 +194,7 @@ struct ProfileCompletionView: View {
 
                 Text("Improve Your Profile")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.white)
 
                 Text(
                     result.missingItems.count == 1
@@ -197,7 +202,7 @@ struct ProfileCompletionView: View {
                         : "\(result.missingItems.count) items remaining"
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.white.opacity(0.72))
             }
         }
         .tint(.teal)
@@ -221,8 +226,8 @@ struct ProfileCompletionView: View {
             )
             .foregroundStyle(
                 isCompleted
-                    ? Color.green
-                    : Color.secondary
+                    ? progressColor
+                    : Color.white.opacity(0.72)
             )
 
             VStack(alignment: .leading, spacing: 3) {
@@ -234,7 +239,7 @@ struct ProfileCompletionView: View {
 
                     Text(item.suggestion)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.72))
                 }
             }
 
@@ -244,7 +249,7 @@ struct ProfileCompletionView: View {
 
                 Text("+\(item.weight)%")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(progressColor)
             }
         }
         .accessibilityElement(children: .combine)

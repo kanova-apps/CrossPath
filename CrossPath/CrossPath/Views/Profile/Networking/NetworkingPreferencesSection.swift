@@ -144,16 +144,40 @@ struct NetworkingPreferencesSection: View {
         color: Color
     ) -> some View {
 
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
-                ForEach(selections.indices, id: \.self) { index in
-                    Label(selections[index].title, systemImage: selections[index].icon)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(color)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
-                        .fixedSize(horizontal: false, vertical: true)
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(Array(stride(from: 0, to: selections.count, by: 2)), id: \.self) { index in
+                GridRow(alignment: .center) {
+                    selectionTag(selections[index], color: color)
+                    if index + 1 < selections.count {
+                        selectionTag(selections[index + 1], color: color)
+                    } else {
+                        Color.clear
+                            .frame(height: 0)
+                            .accessibilityHidden(true)
+                    }
                 }
+            }
         }
+    }
+
+    private func selectionTag(
+        _ selection: (title: String, icon: String),
+        color: Color
+    ) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: selection.icon)
+                .font(.system(size: 18))
+                .frame(width: 24)
+            Text(selection.title)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(color)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
     }
 }

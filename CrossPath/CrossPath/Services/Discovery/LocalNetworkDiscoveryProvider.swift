@@ -4,7 +4,7 @@ import Network
 
 /// Foreground provider. Unknown-peer exchange requires explicit opt-in.
 @MainActor
-final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
+final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol, ConnectionTransportProtocol {
     let source: DiscoverySource = .localNetwork
     @Published private(set) var nearbyUsers: [NearbyUser] = []
     @Published private(set) var isDiscovering = false
@@ -20,6 +20,32 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
     private let allowed: @MainActor (UUID) -> Bool
     var chatAuthorized: (UUID, UUID) -> Bool = { _, _ in false }
     var onChat: (UUID, BluetoothChatMessage) -> Void = { _, _ in }
+    private let connectionSubject = PassthroughSubject<ReceivedConnectionMessage, Never>()
+    var receivedConnectionMessagePublisher: AnyPublisher<ReceivedConnectionMessage, Never> { connectionSubject.eraseToAnyPublisher() }
+    private var connectionOutbox: [UUID: ConnectionMessage] = [:]
+    func canSendConnectionMessage(to peer: UUID) -> Bool {
+        guard isDiscovering, allowed(peer), let local = profile?.id,
+              let key = sessionKeys[peer], let store = try? TrustedPeerStore(localProfileID: local),
+              store.identity(for: peer)?.publicKey == key else { return false }
+        if UserDefaults.standard.bool(forKey: "crosspath.privacy.verifiedOnly"), store.independentlyVerifiedKey(for: peer) != key { return false }
+        return nearbyUsers.contains { $0.id == peer && Date().timeIntervalSince($0.lastSeen) <= 40 }
+    }
+    func sendConnectionMessage(_ message: ConnectionMessage) async throws {
+        guard message.senderID == profile?.id, !message.isExpired(), canSendConnectionMessage(to: message.recipientID), connectionOutbox.count < 200 else { throw ConnectionTransportError.peerUnavailable }
+        let payload = try ConnectionMessageCodec().encode(message)
+        guard payload.count <= 511 else { throw ConnectionTransportError.invalidMessage }
+        let token = generation
+        connectionOutbox[message.id] = message
+        defer { connectionOutbox.removeValue(forKey: message.id) }
+        tick()
+        for _ in 0..<350 {
+            try Task.checkCancellation()
+            guard generation == token, canSendConnectionMessage(to: message.recipientID) else { throw ConnectionTransportError.peerUnavailable }
+            if connectionOutbox[message.id] == nil { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw ConnectionTransportError.peerUnavailable
+    }
     private var chatOutbox: [UUID: BluetoothChatMessage] = [:]
     func canSendChat(to peer: UUID, request: UUID) -> Bool {
         guard isDiscovering, allowed(peer), chatAuthorized(peer, request),
@@ -101,7 +127,7 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
         refreshTask?.cancel(); refreshTask = nil
         listener?.cancel(); browser?.cancel(); listener = nil; browser = nil
         for (_, job) in jobs { job.0.cancel(); job.1.cancel() }
-        jobs.removeAll(); chatOutbox.removeAll(); sessionKeys.removeAll(); pendingKeys.removeAll(); pendingPeers.removeAll(); endpoints.removeAll(); nearbyUsers.removeAll(); profile = nil
+        jobs.removeAll(); connectionOutbox.removeAll(); chatOutbox.removeAll(); sessionKeys.removeAll(); pendingKeys.removeAll(); pendingPeers.removeAll(); endpoints.removeAll(); nearbyUsers.removeAll(); profile = nil
     }
 
     func updateProfile(_ profile: UserProfile) {
@@ -173,25 +199,40 @@ final class LocalNetworkDiscoveryProvider: DiscoveryProviderProtocol {
                         return self.generation == token && self.jobs[job] != nil && self.allowed(remote.profileID) && self.accepts(remote.profileID, key: key)
                     }, sharedProfile: { [weak self] in self?.profile }, chatExchange: { [weak self, weak exchange] session in
                         guard let self, let exchange else { return }
-                        // Only previously pinned identities may exchange chat, never first-contact keys.
                         @MainActor
                         func trusted() -> Bool {
-                            self.generation == token &&
-                            self.jobs[job] != nil &&
-                            self.allowed(remote.profileID) &&
-                            (try? TrustedPeerStore(localProfileID: local))?
-                                .identity(for: remote.profileID)?.publicKey == key
+                            guard self.generation == token, self.jobs[job] != nil, self.allowed(remote.profileID),
+                                  let store = try? TrustedPeerStore(localProfileID: local), store.identity(for: remote.profileID)?.publicKey == key else { return false }
+                            return !UserDefaults.standard.bool(forKey: "crosspath.privacy.verifiedOnly") || store.independentlyVerifiedKey(for: remote.profileID) == key
                         }
+                        // The signed handshake has completed and the encrypted profile ID matches.
+                        // Pin on first use, just as the Bluetooth bootstrap does; not human identity verification.
+                        if self.generation == token, self.jobs[job] != nil, self.allowed(remote.profileID),
+                           self.accepts(remote.profileID, key: key),
+                           !UserDefaults.standard.bool(forKey: "crosspath.privacy.verifiedOnly") {
+                            _ = try TrustedPeerStore(localProfileID: local).pinVerifiedKey(key, for: remote.profileID)
+                        }
+                        let request = self.connectionOutbox.values.first { $0.recipientID == remote.profileID && trusted() && !$0.isExpired() }
                         let message = self.chatOutbox.values.first { $0.recipientID == remote.profileID && trusted() && self.chatAuthorized(remote.profileID, $0.requestID) }
-                        let payload = try message.map { try $0.encode() } ?? Data()
-                        try await exchange.send(session.seal(Data([0x43]) + payload))
-                        if let message { self.chatOutbox.removeValue(forKey: message.id) }
+                        let payload: Data
+                        if let request { payload = Data([0x52]) + (try ConnectionMessageCodec().encode(request)) }
+                        else { payload = Data([0x43]) + (try message.map { try $0.encode() } ?? Data()) }
+                        try await exchange.send(session.seal(payload))
                         let packet = try session.open(await exchange.receive())
-                        guard trusted(), packet.first == 0x43, packet.count > 1 else { return }
-                        let incoming = try BluetoothChatMessage.decode(Data(packet.dropFirst()))
-                        guard incoming.senderID == remote.profileID, incoming.recipientID == local,
-                              self.chatAuthorized(remote.profileID, incoming.requestID) else { return }
-                        self.onChat(remote.profileID, incoming)
+                        guard trusted() else { return }
+                        if let request { self.connectionOutbox.removeValue(forKey: request.id) }
+                        else if let message { self.chatOutbox.removeValue(forKey: message.id) }
+                        guard packet.count > 1 else { return }
+                        if packet.first == 0x52 {
+                            let incoming = try ConnectionMessageCodec().decode(Data(packet.dropFirst()))
+                            guard incoming.senderID == remote.profileID, incoming.recipientID == local, !incoming.isExpired() else { return }
+                            self.connectionSubject.send(ReceivedConnectionMessage(message: incoming, peerProfileID: remote.profileID))
+                        } else if packet.first == 0x43 {
+                            let incoming = try BluetoothChatMessage.decode(Data(packet.dropFirst()))
+                            guard incoming.senderID == remote.profileID, incoming.recipientID == local,
+                                  self.chatAuthorized(remote.profileID, incoming.requestID) else { return }
+                            self.onChat(remote.profileID, incoming)
+                        }
                     })
                 guard self.generation == token, self.jobs[job] != nil, !Task.isCancelled, self.allowed(result.id), self.accepts(result.id, key: key) else { return }
                 if self.allowFirstContact { self.sessionKeys[result.id] = key }

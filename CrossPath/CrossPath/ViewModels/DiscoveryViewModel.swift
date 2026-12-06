@@ -382,10 +382,10 @@ final class DiscoveryViewModel: ObservableObject {
         if connectionService == nil {
             do {
                 let store = try ConnectionPersistenceStore(localProfileID: profile.id)
-                let service = ConnectionRequestService(persistence: store, transport: transport,
+                let service = ConnectionRequestService(persistence: store, transport: LocalConnectionTransport(bluetooth: transport, wifi: wifiChatProvider),
                     isBlocked: { [weak self] id in self?.isBlocked(id) ?? true },
                     resolveProfile: { [weak self] id in
-                        self?.nearbyUsers.first { $0.profile.id == id }?.profile
+                        self?.wifiChatProvider.nearbyUsers.first { $0.profile.id == id }?.profile ?? self?.nearbyUsers.first { $0.profile.id == id }?.profile
                     })
                 connectionService = service
                 connectionIdentity = profile.id
@@ -413,10 +413,6 @@ final class DiscoveryViewModel: ObservableObject {
     }
 
     func connect(to remote: UserProfile) {
-        if discoveryCoordinator.nearbyUsers.contains(where: { $0.profile.id == remote.id && $0.discoverySource == .localNetwork }) {
-            errorMessage = "Wi-Fi discovery is available, but connection requests require Bluetooth."
-            return
-        }
         performConnectionAction { _ = try $0.sendRequest(to: remote) }
     }
 
@@ -435,6 +431,7 @@ final class DiscoveryViewModel: ObservableObject {
     @Published private(set) var bluetoothDiscoveryEnabled = false
     @Published private(set) var bluetoothEnablePending = false
     @Published private(set) var bluetoothSettingsNotice: String?
+    private var bluetoothNoticeRequested = false
     private var bluetoothPreferred = true
     private var persistDiscoveryPreferences = false
     private var startAfterBluetoothCheck = false
@@ -447,6 +444,7 @@ final class DiscoveryViewModel: ObservableObject {
         bluetoothPreferred = enabled
         if persistDiscoveryPreferences { UserDefaults.standard.set(enabled, forKey: "discovery.bluetoothPreferred") }
         bluetoothSettingsNotice = nil
+        bluetoothNoticeRequested = enabled
         if !enabled {
             bluetoothEnablePending = false
             bluetoothDiscoveryEnabled = false
@@ -477,11 +475,15 @@ final class DiscoveryViewModel: ObservableObject {
         guard state != .unknown && state != .resetting else { return }
         if bluetoothEnablePending {
             bluetoothEnablePending = false
+            let shouldShowNotice = bluetoothNoticeRequested
+            bluetoothNoticeRequested = false
+            if shouldShowNotice {
             switch state {
             case .poweredOff: bluetoothSettingsNotice = "Turn on Bluetooth in Settings → Bluetooth, then try again."
             case .unauthorized: bluetoothSettingsNotice = "Allow Bluetooth access in CrossPath settings, then try again."
             case .unsupported: bluetoothSettingsNotice = "Bluetooth discovery is not supported on this device."
             default: break
+            }
             }
         }
         if startAfterBluetoothCheck {
@@ -689,6 +691,7 @@ final class DiscoveryViewModel: ObservableObject {
                 guard !Task.isCancelled, let self, self.startAfterBluetoothCheck else { return }
                 self.startAfterBluetoothCheck = false
                 self.bluetoothEnablePending = false
+                self.bluetoothNoticeRequested = false
                 self.isStartingDiscovery = false
                 self.startDiscoveryWithoutBluetoothWait()
             }
@@ -1865,5 +1868,30 @@ final class DiscoveryViewModel: ObservableObject {
             updatedUsers,
             updateHistory: false
         )
+    }
+}
+
+
+/// Routes local invitation protocol messages through existing authenticated transports.
+@MainActor
+final class LocalConnectionTransport: ConnectionTransportProtocol {
+    private let bluetooth: any ConnectionTransportProtocol
+    private let wifi: any ConnectionTransportProtocol
+    init(bluetooth: any ConnectionTransportProtocol, wifi: any ConnectionTransportProtocol) {
+        self.bluetooth = bluetooth; self.wifi = wifi
+    }
+    var receivedConnectionMessagePublisher: AnyPublisher<ReceivedConnectionMessage, Never> {
+        bluetooth.receivedConnectionMessagePublisher.merge(with: wifi.receivedConnectionMessagePublisher).eraseToAnyPublisher()
+    }
+    func canSendConnectionMessage(to profileID: UUID) -> Bool {
+        bluetooth.canSendConnectionMessage(to: profileID) || wifi.canSendConnectionMessage(to: profileID)
+    }
+    func sendConnectionMessage(_ message: ConnectionMessage) async throws {
+        if bluetooth.canSendConnectionMessage(to: message.recipientID) {
+            do { try await bluetooth.sendConnectionMessage(message); return }
+            catch { try Task.checkCancellation(); guard wifi.canSendConnectionMessage(to: message.recipientID) else { throw error } }
+        }
+        guard wifi.canSendConnectionMessage(to: message.recipientID) else { throw ConnectionTransportError.peerUnavailable }
+        try await wifi.sendConnectionMessage(message)
     }
 }
